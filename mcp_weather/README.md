@@ -2,27 +2,30 @@
 
 ## Overview
 
-The MCP Weather service has been restructured to use a feature-based architecture. This approach organizes the codebase by features rather than by technical layers, making it more maintainable and easier to extend.
+The MCP Weather service uses a feature-based architecture: the codebase is organized by
+features rather than by technical layers, making it easier to maintain and extend. Server
+infrastructure (base classes, CLI, config, cache) comes from
+[mcp-service-kit](https://github.com/geosp/mcp-service-kit).
 
 ## Architecture
-
-The new architecture is organized as follows:
 
 ```
 mcp_weather/
 ├── features/                 # Feature modules
 │   ├── __init__.py          # Exports all features
 │   ├── README.md            # Documentation for feature-based structure
-│   └── hourly_weather/      # Hourly weather feature
-│       ├── __init__.py      # Feature exports
-│       ├── models.py        # Feature-specific models
-│       ├── routes.py        # Feature REST endpoints
-│       └── tool.py          # Feature MCP tools
+│   ├── hourly_weather/      # get_hourly_weather tool
+│   │   ├── models.py        # Feature-specific models
+│   │   ├── instructions.md  # Tool description for the AI
+│   │   └── tool.py          # MCP tool registration
+│   └── geocoding/           # geocode_location tool
+│       ├── models.py
+│       ├── instructions.md
+│       └── tool.py
 ├── shared/                  # Shared components
-│   ├── __init__.py
-│   ├── README.md            # Documentation for shared components
+│   ├── README.md
 │   └── models.py            # Shared models
-└── ...                      # Other modules
+└── ...                      # config, services, server
 ```
 
 ## Key Components
@@ -31,8 +34,8 @@ mcp_weather/
 
 Each feature is self-contained with its own:
 - Models: Feature-specific data structures
-- Routes: REST API endpoints
-- Tools: MCP tool implementations
+- Tool: MCP tool implementation
+- Instructions: The tool's docstring, loaded from `instructions.md`
 
 ### Enhanced Location Handling
 
@@ -42,14 +45,13 @@ The service includes built-in enhanced location handling capabilities:
 - **Special character support**: Properly handles names with accents like "São Paulo" or "München"
 - **Smart caching**: Prevents cache collisions between similarly named cities in different regions
 
-This functionality is built into the core components:
-- `LocationCache` now includes enhanced parsing for city, state, and country components
-- `WeatherService` leverages this parsing for better geocoding results
+This is implemented in `GeocodingService` and `WeatherService`, which cache resolved
+coordinates (in memory by default, or in Redis with `WEATHER_CACHE_BACKEND=redis`).
 
 ### Shared Components
 
 Common code used across features:
-- Models: Base classes, error models, common data structures
+- Models: Measurements, wind data, coordinates
 
 ## Benefits
 
@@ -61,22 +63,13 @@ Common code used across features:
 
 ## Adding New Features
 
-To add a new feature:
-
 1. Create a directory in `features/`
-2. Add the required components (models, routes, tool)
-3. Register the feature in `features/__init__.py`
-4. Update server.py to include the new feature
-
-## Implementation Notes
-
-The server implementation automatically discovers and integrates all features:
-- MCP tools are registered in the `register_mcp_tools` method
-- REST endpoints are registered in the `create_router` method
+2. Add `models.py`, `instructions.md` and `tool.py` (with a `register_tool(mcp, service)` function)
+3. Export the feature in `features/__init__.py`
+4. Call its `register_tool` from `WeatherMCPService.register_mcp_tools` in `server.py`
 
 ## Future Enhancements
 
 - Feature-specific configuration
 - Feature testing framework
-- Middleware components
 - Additional weather features (daily forecasts, historical data, etc.)

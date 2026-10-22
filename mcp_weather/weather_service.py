@@ -9,9 +9,9 @@ import logging
 from typing import Dict, Any, List
 
 from aiohttp import ClientSession, ClientError, ClientTimeout
-from fastapi import HTTPException
+from fastmcp.exceptions import ToolError
+from key_value.aio.protocols import AsyncKeyValue
 
-from core.cache import RedisCacheClient
 from mcp_weather.config import WeatherAPIConfig
 from mcp_weather.geocoding_service import GeocodingService
 from mcp_weather.models import (
@@ -83,19 +83,19 @@ class WeatherService:
         "W", "WNW", "NW", "NNW"
     ]
     
-    def __init__(self, api_config: WeatherAPIConfig, cache_client: RedisCacheClient):
+    def __init__(self, api_config: WeatherAPIConfig, cache: AsyncKeyValue):
         """
         Initialize weather service
         
         Args:
             api_config: Weather API configuration with endpoint URLs
-            cache_client: Redis cache client for storing geocoded coordinates
+            cache: Key-value store for caching geocoded coordinates
         """
         self.weather_url = api_config.weather_url
-        self.cache_client = cache_client
+        self.cache = cache
         
         # Initialize the geocoding service
-        self.geocoding_service = GeocodingService(api_config.geocoding_url, cache_client)
+        self.geocoding_service = GeocodingService(api_config.geocoding_url, cache)
         
         # HTTP client timeout configuration
         self.timeout = ClientTimeout(total=30, connect=10)
@@ -179,7 +179,7 @@ class WeatherService:
             Raw weather data dictionary from API
             
         Raises:
-            HTTPException: For API errors or network issues
+            ToolError: For API errors or network issues
         """
         params = {
             "latitude": latitude,
@@ -207,29 +207,20 @@ class WeatherService:
                         f"Weather API error: HTTP {resp.status}",
                         extra={"response": text[:200]}
                     )
-                    raise HTTPException(
-                        status_code=resp.status,
-                        detail=f"Weather fetch failed: {text[:100]}"
-                    )
+                    raise ToolError(f"Weather fetch failed: {text[:100]}")
                 
                 data = await resp.json()
                 logger.debug(f"Fetched weather data for ({latitude}, {longitude})")
                 return data
                 
-        except HTTPException:
+        except ToolError:
             raise
         except ClientError as e:
             logger.error(f"Weather API network error: {e}")
-            raise HTTPException(
-                status_code=503,
-                detail="Weather service unavailable"
-            )
+            raise ToolError("Weather service unavailable")
         except Exception as e:
             logger.error(f"Weather API unexpected error: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail="Weather service error"
-            )
+            raise ToolError("Weather service error")
     
     def _build_current_conditions(self, current_data: Dict[str, Any]) -> CurrentConditions:
         """
@@ -342,7 +333,7 @@ class WeatherService:
             
         Raises:
             ValueError: If location is invalid
-            HTTPException: If geocoding or weather fetch fails
+            ToolError: If geocoding or weather fetch fails
         """
         # Validate input
         location = self._validate_location(location)

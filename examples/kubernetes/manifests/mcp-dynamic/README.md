@@ -4,7 +4,7 @@ Kubernetes manifests for deploying Weather MCP Server with Dynamic Backend for p
 
 ## Features
 
-- ✅ **MCP-only mode** (`MCP_ONLY=true`) for pure protocol
+- ✅ **MCP-only server** over HTTP (`mcp-weather --mode http`)
 - ✅ **Dynamic Backend** with label selectors for auto-discovery
 - ✅ **StreamableHTTP** transport protocol
 - ✅ **MCP Service recognition** in K-Gateway UI
@@ -41,14 +41,24 @@ hostnames:
 - agentgateway.mixwarecs-home.net  # ← Your domain
 ```
 
-### 2. Container Image (Optional)
+### 2. Redis Cache (Optional)
 
-Edit `02-deployment.yaml`:
+By default the geocoding cache is in memory, per pod. To share it in Redis instead, install the
+extra and select the backend in `02-deployment.yaml`:
 
 ```yaml
-# Use specific version
-image: ghcr.io/geosp/mcp-weather:v1.0.0
+args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", ...]
+env:
+  - name: WEATHER_CACHE_BACKEND
+    value: "redis"
+  - name: MCP_REDIS_HOST
+    value: "redis.example.com"  # ← Your Redis host (no caching if unreachable)
 ```
+
+### 3. Version (Optional)
+
+Edit `02-deployment.yaml` to pin a git reference in the `uvx --from` argument, e.g.
+`git+https://github.com/geosp/mcp-weather@v0.3.0`.
 
 ## Testing
 
@@ -59,8 +69,9 @@ kubectl get pods -n ai-services -l app=weather-mcp-dynamic
 # Check backend (should show as MCP type)
 kubectl get backend weather-mcp-dynamic-backend -n ai-services -o yaml
 
-# Test health (adjust hostname)
-curl http://agentgateway.mixwarecs-home.net/weather-dynamic/health
+# Test the MCP endpoint directly
+kubectl port-forward -n ai-services svc/weather-mcp-dynamic 8000:80
+./test-mcp.sh --url http://localhost:8000/mcp/
 ```
 
 ## VS Code Integration
@@ -83,8 +94,13 @@ Add to `.vscode/mcp.json`:
 ```
 GitHub Copilot ←→ VS Code MCP ←→ HTTP ←→ K-Gateway (MCP Backend)
                                           ↓ /weather-dynamic/*
-                                      Weather Service (MCP)
+                                      Weather Service (MCP, --mode http)
+                                          ↓
+                                      Open-Meteo API
 ```
+
+The server itself has no authentication; `04-gateway.yaml` includes a TrafficPolicy that
+disables gateway authentication for this route. Remove it if callers must authenticate.
 
 ## Cleanup
 

@@ -1,28 +1,17 @@
 #!/usr/bin/env python3
 """
-Test script for Weather MCP Server with Authentik authentication.
+Test script for the Weather MCP Server over HTTP.
 
 Tests MCP protocol connection and weather tool functionality.
 
 Requirements:
-    - Server running in MCP mode
-    - AUTHENTIK_TOKEN environment variable set
-    
+    - Server running with HTTP transport: uv run mcp-weather --mode http
+    - Optional: a Bearer token, when testing through a gateway that requires one
+
 Usage:
-    # Set up environment with uv
-    uv venv .venv
-    uv pip install -e .
-    
-    # Run with the convenience script (recommended):
-    ./test-mcp.sh YOUR_AUTHENTIK_TOKEN [LOCATION]
-    
-    # Or run directly with the token as a parameter:
-    AUTHENTIK_TOKEN="your-token-here" python tools/test_weather_mcp_client.py [LOCATION]
-    
-    # Examples:
-    ./test-mcp.sh YOUR_TOKEN "Tallahassee, FL, USA"
-    ./test-mcp.sh YOUR_TOKEN "Vancouver, Canada"
-    ./test-mcp.sh YOUR_TOKEN "Paris, France"
+    ./test-mcp.sh [LOCATION]
+    MCP_TOKEN="your-token" ./test-mcp.sh "Vancouver, Canada"
+    uv run python tools/test_weather_mcp_client.py --url http://localhost:3000/mcp/ "Paris, France"
 """
 
 import os
@@ -34,43 +23,28 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 
-async def test_weather_mcp(location: str = None):
+async def test_weather_mcp(url: str, location: str = None, auth_token: str = None):
     """
     Test the Weather MCP Server
     
     Args:
+        url: MCP endpoint URL
         location: Optional location to test (default: "Tallahassee, FL, USA")
+        auth_token: Optional Bearer token
     """
     
-    # Get authentication token
-    auth_token = os.getenv("AUTHENTIK_TOKEN")
-    if not auth_token and len(sys.argv) > 1:
-        auth_token = sys.argv[1]
-    
-    if not auth_token:
-        print("❌ ERROR: AUTHENTIK_TOKEN environment variable not set")
-        print("\nSet your token: export AUTHENTIK_TOKEN='your-token-here'")
-        return False
-        
-    # Default location if none specified
-    if not location and len(sys.argv) > 2:
-        location = sys.argv[2]
-        
     if not location:
         location = "Tallahassee, FL, USA"
     
     print("🧪 Testing Weather MCP Server")
     print("=" * 70)
-    print(f"🔐 Token: {auth_token[:20]}...")
-    print(f"🔗 URL: http://localhost:3000/mcp")
+    print(f"🔐 Token: {auth_token[:20] + '...' if auth_token else 'none'}")
+    print(f"🔗 URL: {url}")
     print()
     
     try:
-        # Create authenticated transport
-        transport = StreamableHttpTransport(
-            url="http://localhost:3000/mcp",
-            headers={"Authorization": f"Bearer {auth_token}"}
-        )
+        headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else None
+        transport = StreamableHttpTransport(url=url, headers=headers)
         
         async with Client(transport=transport) as client:
             print('✅ Connected successfully')
@@ -110,7 +84,7 @@ async def test_weather_mcp(location: str = None):
                 country = weather_data.get('country', '')
                 current = weather_data['current_conditions']
                 
-                print(f"\n📊 Current Weather")
+                print("\n📊 Current Weather")
                 print(f"{'─' * 70}")
                 print(f"📍 {location}, {country}")
                 print(f"🌡️  {current['temperature']['value']}°C (feels like {current['feels_like']['value']}°C)")
@@ -120,12 +94,12 @@ async def test_weather_mcp(location: str = None):
                 
                 # Forecast
                 forecast = weather_data['hourly_forecast'][:3]
-                print(f"\n📅 Next 3 Hours")
+                print("\n📅 Next 3 Hours")
                 print(f"{'─' * 70}")
                 for hour in forecast:
                     print(f"{hour['time']}: {hour['temperature']['value']}°C, {hour['weather']}")
                 
-                print(f"\n✅ All tests passed!")
+                print("\n✅ All tests passed!")
                 return True
             else:
                 print("❌ No weather data returned")
@@ -144,14 +118,13 @@ async def test_weather_mcp(location: str = None):
 if __name__ == "__main__":
     # Parse command line arguments
     parser = argparse.ArgumentParser(description="Test Weather MCP Server")
-    parser.add_argument("token", nargs="?", help="Authentik token")
     parser.add_argument("location", nargs="?", help="Location to test")
+    parser.add_argument("--url", default=os.getenv("MCP_URL", "http://localhost:3000/mcp/"),
+                        help="MCP endpoint URL (default: $MCP_URL or http://localhost:3000/mcp/)")
+    parser.add_argument("--token", default=os.getenv("MCP_TOKEN"),
+                        help="Optional Bearer token (default: $MCP_TOKEN)")
     args = parser.parse_args()
     
-    # Set token from args if provided
-    if args.token:
-        os.environ["AUTHENTIK_TOKEN"] = args.token
-    
     # Run the test
-    success = asyncio.run(test_weather_mcp(args.location))
+    success = asyncio.run(test_weather_mcp(args.url, args.location, args.token))
     sys.exit(0 if success else 1)

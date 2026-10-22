@@ -1,7 +1,7 @@
 Get hourly weather forecast for a location using Open-Meteo API
 
 This tool provides comprehensive weather data for AI assistants to help users
-with weather queries. It requires authentication via Bearer token.
+with weather queries.
 
 The tool returns current conditions plus a 12-hour forecast, making it suitable
 for answering questions like:
@@ -18,10 +18,6 @@ Features:
     - Wind direction in cardinal directions (N, NE, E, etc.)
     - Location caching for performance
     - No API key required (uses free Open-Meteo API)
-
-Authentication:
-    Requires valid Authentik Bearer token in Authorization header.
-    The MCP framework handles authentication automatically.
 
 Data Source:
     Open-Meteo API (https://open-meteo.com)
@@ -57,9 +53,7 @@ Returns:
 
 Raises:
     ValueError: If location is empty or invalid format
-    HTTPException: 404 if location not found
-    HTTPException: 503 if weather service unavailable
-    AuthenticationError: If Bearer token is missing or invalid (handled by MCP)
+    ToolError: If the location is not found or the weather service is unavailable
 
 Example Usage (in AI conversation):
     User: "What's the weather like in Tallahassee?"

@@ -39,9 +39,6 @@
     service_name: "weather-mcp-dynamic"
     service_port: 3001
     
-    # Pure MCP protocol - no REST API
-    mcp_only_mode: true
-    
     # MCP test configuration
     test_mcp_endpoint: "{{ test_endpoint | default('internal') }}"  # Options: internal, external, gateway
 
@@ -91,7 +88,7 @@
                       - "--from"
                       - "git+https://github.com/geosp/mcp-weather"
                       - "mcp-weather"
-                      - "--transport"
+                      - "--mode"
                       - "http"
                       - "--host"
                       - "0.0.0.0"
@@ -104,8 +101,6 @@
                         value: "{{ service_port | string }}"
                       - name: MCP_HOST
                         value: "0.0.0.0"
-                      - name: MCP_ONLY
-                        value: "true"
                     ports:
                       - containerPort: "{{ service_port }}"
                         name: mcp-http
@@ -410,7 +405,7 @@
           {
             "weather-dynamic": {
               "command": "uvx",
-              "args": ["--from", "git+https://github.com/geosp/mcp-weather", "mcp-weather", "--transport", "http"],
+              "args": ["--from", "git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http"],
               "env": {"MCP_TRANSPORT": "http"}
             }
           }

@@ -33,16 +33,13 @@ spec:
             - "--from"
             - "git+https://github.com/geosp/mcp-weather"
             - "mcp-weather"
-            - "--transport"
+            - "--mode"
             - "http"
             - "--host"
             - "0.0.0.0"
             - "--port"
             - "8000"
           env:
-            # MCP-only mode for pure protocol
-            - name: MCP_ONLY
-              value: "true"
             - name: MCP_TRANSPORT
               value: "http"
             - name: MCP_PORT
@@ -54,17 +51,17 @@ spec:
               name: mcp-http
               protocol: TCP
           livenessProbe:
-            httpGet:
+            # No /health endpoint; check that the MCP port accepts connections
+            tcpSocket:
               port: 8000
-              path: /health
             initialDelaySeconds: 10
             periodSeconds: 30
             timeoutSeconds: 5
             failureThreshold: 3
           readinessProbe:
-            httpGet:
+            # No /health endpoint; check that the MCP port accepts connections
+            tcpSocket:
               port: 8000
-              path: /health
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 3
