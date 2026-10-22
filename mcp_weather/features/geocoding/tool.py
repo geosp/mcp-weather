@@ -11,9 +11,8 @@ from typing import Dict, Any
 from aiohttp import ClientSession
 from fastmcp import FastMCP
 
-from core.utils import inject_docstring, load_instruction
+from mcp_service_kit.utils import inject_docstring, load_instruction
 from mcp_weather.geocoding_service import GeocodingService
-from mcp_weather.features.geocoding.models import GeocodingResponse
 
 logger = logging.getLogger(__name__)
 

@@ -6,12 +6,12 @@ and converting location names to coordinates using Open-Meteo Geocoding API.
 """
 
 import logging
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Optional, Tuple
 
 from aiohttp import ClientSession, ClientError, ClientTimeout
-from fastapi import HTTPException
+from fastmcp.exceptions import ToolError
+from key_value.aio.protocols import AsyncKeyValue
 
-from core.cache import RedisCacheClient
 from mcp_weather.models import LocationData
 
 logger = logging.getLogger(__name__)
@@ -71,16 +71,16 @@ class GeocodingService:
         "can": "Canada"
     }
     
-    def __init__(self, geocoding_url: str, cache_client: RedisCacheClient):
+    def __init__(self, geocoding_url: str, cache: AsyncKeyValue):
         """
         Initialize geocoding service
         
         Args:
             geocoding_url: URL for the Open-Meteo Geocoding API
-            cache_client: Redis cache client for storing geocoded coordinates
+            cache: Key-value store for caching geocoded coordinates
         """
         self.geocoding_url = geocoding_url
-        self.cache_client = cache_client
+        self.cache = cache
         
         # HTTP client timeout configuration
         self.timeout = ClientTimeout(total=30, connect=10)
@@ -159,7 +159,7 @@ class GeocodingService:
             LocationData with coordinates and metadata
             
         Raises:
-            HTTPException: 404 if location not found, 500 for API errors
+            ToolError: If the location is not found or the API fails
         """
         # Parse location components for better geocoding accuracy
         city, state, country = self._parse_location(location)
@@ -195,20 +195,14 @@ class GeocodingService:
                         f"Geocoding API error: HTTP {resp.status}",
                         extra={"response": text[:200]}
                     )
-                    raise HTTPException(
-                        status_code=resp.status,
-                        detail=f"Geocoding failed: {text[:100]}"
-                    )
+                    raise ToolError(f"Geocoding failed: {text[:100]}")
                 
                 data = await resp.json()
                 results = data.get("results")
                 
                 if not results:
                     logger.warning(f"Location not found: {location}")
-                    raise HTTPException(
-                        status_code=404,
-                        detail=f"Location not found: {location}"
-                    )
+                    raise ToolError(f"Location not found: {location}")
                 
                 # Log raw API response for debugging
                 logger.debug(f"Geocoding API returned {len(results)} results")
@@ -324,20 +318,14 @@ class GeocodingService:
                 
                 return location_data
                 
-        except HTTPException:
+        except ToolError:
             raise
         except ClientError as e:
             logger.error(f"Geocoding network error: {e}")
-            raise HTTPException(
-                status_code=503,
-                detail="Geocoding service unavailable"
-            )
+            raise ToolError("Geocoding service unavailable")
         except Exception as e:
             logger.error(f"Geocoding unexpected error: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail="Geocoding service error"
-            )
+            raise ToolError("Geocoding service error")
 
     async def get_location_coordinates(self, session: ClientSession, location: str) -> LocationData:
         """
@@ -357,20 +345,23 @@ class GeocodingService:
             
         Raises:
             ValueError: If location is invalid
-            HTTPException: If geocoding fails
+            ToolError: If geocoding fails
         """
+        # Normalize so "Paris, France" and "paris,france" share a cache entry
+        cache_key = location.lower().replace(" ", "")
+
         # Check cache for coordinates
-        cached_location = await self.cache_client.get(location, LocationData.from_dict)
-        
-        if cached_location:
+        cached = await self.cache.get(cache_key)
+
+        if cached:
             logger.info(f"Using cached coordinates for {location}")
-            return cached_location
-        
+            return LocationData.from_dict(cached)
+
         # Geocode the location
         logger.info(f"Cache miss, geocoding {location}")
         location_data = await self.geocode_location(session, location)
-        
+
         # Cache the result as a dictionary
-        await self.cache_client.set(location, location_data.to_dict())
+        await self.cache.put(cache_key, location_data.to_dict())
         
         return location_data

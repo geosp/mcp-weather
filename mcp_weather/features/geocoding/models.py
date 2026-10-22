@@ -2,7 +2,6 @@
 Models for the geocoding feature
 """
 
-from typing import Optional
 from pydantic import BaseModel, Field
 
 

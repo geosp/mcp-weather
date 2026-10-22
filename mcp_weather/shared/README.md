@@ -4,17 +4,17 @@ This directory contains shared components used across multiple features in the M
 
 ## models.py
 
-Contains shared data models:
-- Base models that other models extend
-- Error response models
-- Common data structures (measurements, coordinates, etc.)
-- Models used in multiple features
+Contains shared data models used in multiple features:
+- `Measurement` - a value with its unit
+- `WindData` - wind speed and direction
+- `Coordinates` - latitude and longitude
+
+Errors are not modeled here: tools raise FastMCP `ToolError`s instead.
 
 ## Future Components
 
 Future shared components might include:
 - `utils.py` - Shared utility functions
-- `middleware.py` - Common middleware
 - `validation.py` - Shared validation logic
 - `config.py` - Common configuration models
 

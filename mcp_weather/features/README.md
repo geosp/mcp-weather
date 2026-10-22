@@ -5,7 +5,7 @@ This document explains the feature-based architecture implemented in the MCP Wea
 ## Overview
 
 The feature-based architecture organizes code by features rather than by technical layers.
-Each feature has its own models, routes, and tool implementations in a self-contained directory.
+Each feature has its own models, tool implementation and tool instructions in a self-contained directory.
 
 ## Advantages
 
@@ -21,13 +21,17 @@ Each feature has its own models, routes, and tool implementations in a self-cont
 mcp_weather/
 ├── features/                 # Feature modules
 │   ├── __init__.py          # Exports all features
-│   └── hourly_weather/      # Hourly weather feature
-│       ├── __init__.py      # Feature exports
-│       ├── models.py        # Feature-specific models
-│       ├── routes.py        # Feature REST endpoints
-│       └── tool.py          # Feature MCP tools
+│   ├── hourly_weather/      # get_hourly_weather tool
+│   │   ├── __init__.py
+│   │   ├── models.py        # Feature-specific models
+│   │   ├── instructions.md  # Tool description for the AI
+│   │   └── tool.py          # MCP tool registration
+│   └── geocoding/           # geocode_location tool
+│       ├── __init__.py
+│       ├── models.py
+│       ├── instructions.md
+│       └── tool.py
 ├── shared/                  # Shared components
-│   ├── __init__.py
 │   └── models.py            # Shared models
 └── ...                      # Other modules
 ```
@@ -36,36 +40,32 @@ mcp_weather/
 
 ### Features
 
-Each feature should have at least:
+Each feature should have:
 
 1. **models.py** - Feature-specific data models
-2. **routes.py** - REST API endpoints
-3. **tool.py** - MCP tool implementation
+2. **tool.py** - `register_tool(mcp, service)`, which registers the MCP tool
+3. **instructions.md** - The tool docstring, injected with `inject_docstring` / `load_instruction` from `mcp_service_kit.utils`
 
 ### Shared Components
 
 Common code used across features is placed in the `shared` directory:
 
-1. **models.py** - Common data models (errors, base classes, etc.)
-2. **utils.py** - Utility functions (future addition)
+1. **models.py** - Common data models (measurements, wind, coordinates)
 
 ## Adding a New Feature
 
-To add a new feature:
-
 1. Create a new directory in `features/`
-2. Add the required components (models, routes, tool)
-3. Register the feature in `features/__init__.py`
-4. Update `server.py` to include the new feature
+2. Add the required components (models, tool, instructions)
+3. Export the feature in `features/__init__.py`
+4. Register it in `WeatherMCPService.register_mcp_tools` in `server.py`
 
 ## Integration
 
-The `server.py` file automatically discovers and integrates all features:
-- MCP tools are registered in the `register_mcp_tools` method
-- REST endpoints are registered in the `create_router` method
+`server.py` registers each feature's tools in `WeatherMCPService.register_mcp_tools`, passing
+in the service the tool needs (`WeatherService` or `GeocodingService`). Errors are raised as
+FastMCP `ToolError`s.
 
 ## Future Enhancements
 
-- Common middleware for features
 - Feature-specific configuration
 - Feature testing framework

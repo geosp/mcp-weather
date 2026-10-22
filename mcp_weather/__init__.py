@@ -1,81 +1,48 @@
 """
 Weather MCP Server Package
 
-A secure, Authentik-authenticated MCP server providing weather data via Open-Meteo API.
+An MCP server providing weather data via the Open-Meteo API, built on
+mcp-service-kit.
 
 Features:
-    - FastMCP 2.0 integration for AI tool access
-    - REST API endpoints for web applications
-    - Authentik Bearer token authentication
-    - Location caching for performance
+    - FastMCP integration for AI tool access
+    - stdio and HTTP transports
+    - Redis-cached geocoding
     - Free Open-Meteo API (no API key required)
-    - Support for stdio and HTTP transports
 
 Usage:
-    # Run as MCP server
-    python -m mcp_weather.server
-    
-    # Or import and use programmatically
-    from mcp_weather import create_app
-    app = create_app()
-
-Author: Weather MCP Team
-Version: 2.0.0
-License: MIT
+    mcp-weather --mode stdio
+    mcp-weather --mode http --port 3000
 """
 
-from mcp_weather.server import (
-    main,
-    create_app,
-    WeatherMCPService,
-    WeatherMCPServer
-)
-from mcp_weather.config import (
-    get_config,
-    load_config,
-    AppConfig,
-    ServerConfig,
-    CacheConfig,
-    WeatherAPIConfig,
-    AuthentikConfig
-)
-from mcp_weather.weather_service import WeatherService
-from mcp_weather.models import LocationData
-from core.cache import RedisCacheClient
-# Import authentication components directly from core
-from core.auth_mcp import (
-    AuthentikAuthProvider,
-    AuthInfo
-)
+from importlib.metadata import PackageNotFoundError, version
 
-__version__ = "2.0.0"
+try:
+    __version__ = version("mcp-weather")
+except PackageNotFoundError:  # pragma: no cover - running from a source tree without install
+    __version__ = "0.0.0"
+
 __author__ = "Geovanny Fajardo"
 
+from mcp_weather.config import AppConfig, WeatherAPIConfig  # noqa: E402
+from mcp_weather.models import LocationData  # noqa: E402
+from mcp_weather.server import WeatherMCPServer, WeatherMCPService, main  # noqa: E402
+from mcp_weather.weather_service import WeatherService  # noqa: E402
+
 __all__ = [
-    # Server functions
+    # Server
     "main",
-    "create_app",
     "WeatherMCPService",
     "WeatherMCPServer",
-    
+
     # Configuration
-    "get_config",
-    "load_config",
     "AppConfig",
-    "ServerConfig",
-    "CacheConfig",
     "WeatherAPIConfig",
-    "AuthentikConfig",
-    
+
     # Core services
     "WeatherService",
-    "RedisCacheClient",
     "LocationData",
-    
-    # Authentication
-    "AuthentikAuthProvider",
-    "AuthInfo",
-    
+
     # Metadata
     "__version__",
     "__author__"

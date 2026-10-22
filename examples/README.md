@@ -1,87 +1,51 @@
 # MCP Weather Deployment Examples
 
-This directory contains examples for deploying the Weather MCP Server in different environments and configurations.
+This directory contains examples for deploying the Weather MCP Server.
 
 ## Available Examples
 
 ### Kubernetes Deployment (`kubernetes/`)
 
-Production-grade deployment using Ansible and K-Gateway integration with multiple deployment options:
+Deployment behind K-Gateway (agentgateway) using a Dynamic MCP Backend, either with Ansible or
+with plain manifests. See [kubernetes/README.md](kubernetes/README.md).
 
-#### 1. MCP-Only Deployment (Dynamic Backend) - **RECOMMENDED**
-**File:** `deploy-weather-mcp-dynamic.yml`
+#### 1. Ansible Playbook - **RECOMMENDED**
+**File:** `kubernetes/weather-mcp-mcp.yml` (cleanup: `kubernetes/cleanup-weather-mcp-mcp.yml`)
 
 **Features:**
-- ✅ Pure MCP protocol with StreamableHTTP transport
+- ✅ Pure MCP protocol with StreamableHTTP transport (`mcp-weather --mode http`)
 - ✅ Dynamic Backend with label selectors for auto-discovery
-- ✅ High availability (2 replicas)
-- ✅ Service-based routing (`/weather-dynamic/*`)
 - ✅ Proper MCP transport type recognition in K-Gateway UI
-- ✅ Health monitoring and resource limits
-- ✅ Comprehensive testing and validation
+- ✅ Built-in MCP connectivity test (internal or via gateway)
 
 **Architecture:**
 ```
 GitHub Copilot ←→ VS Code MCP ←→ HTTP ←→ K-Gateway ←→ Weather Service (MCP)
-                                          ↓ /weather-dynamic/*
-                                      Open-Meteo API
+                                          ↓ /weather-mcp-dynamic/*        ↓
+                                                                    Open-Meteo API
 ```
 
 **Quick Start:**
 ```bash
 cd examples/kubernetes
-ansible-playbook deploy-weather-mcp-dynamic.yml
+ansible-playbook weather-mcp-mcp.yml
 ```
 
-#### 2. REST API Deployment (Static Backend)
-**File:** `deploy-weather-rest-api.yml`
+#### 2. Manual Manifest Deployment
+**Directory:** `kubernetes/manifests/mcp-dynamic/`
 
-**Features:**
-- ✅ Standard REST API with FastAPI integration
-- ✅ Static Backend for HTTP API routing
-- ✅ OpenAPI documentation at `/weather-api/docs`
-- ✅ CORS enabled for UI access
-- ✅ Service-based routing (`/weather-api/*`)
-- ✅ REST-only mode (MCP_ONLY=false)
-
-**Architecture:**
-```
-HTTP Client ←→ K-Gateway ←→ Weather Service (REST API)
-                ↓ /weather-api/*
-            Open-Meteo API
-```
-
-**Quick Start:**
-```bash
-cd examples/kubernetes
-ansible-playbook deploy-weather-rest-api.yml
-```
-
-#### 3. Manual Manifest Deployment
-**Directory:** `manifests/`
-
-Direct kubectl deployment without Ansible for simple setups.
+Direct kubectl deployment without Ansible for simple setups and GitOps.
 
 ### Prerequisites
 
 - Kubernetes cluster with K-Gateway installed
-- Ansible with `kubernetes.core` collection
+- Ansible with `kubernetes.core` collection (playbook only)
 - kubectl configured with cluster access
-- Existing `agentgateway` Gateway resource in kgateway-system namespace
-
-## Deployment Pattern Comparison
-
-| Deployment Type | Use Case | Protocol | Backend Type | UI Recognition | Production Ready |
-|----------------|----------|----------|--------------|----------------|------------------|
-| **MCP Dynamic** | MCP tools integration | StreamableHTTP | MCP + labels | ✅ MCP Service | ✅ |
-| **REST API** | HTTP/REST clients | HTTP | Static | ❌ Static | ✅ |
-| **Manual** | Development/testing | HTTP | Static | ❌ Static | ⚠️ |
+- Existing `agentgateway` Gateway resource in the `kgateway-system` namespace
 
 ## Configuration Variables
 
-### Common Variables (All Deployments)
-
-Key variables to customize in deployment files:
+Key variables to customize in the playbook:
 
 ```yaml
 # Cluster Configuration
@@ -91,106 +55,53 @@ kgateway_namespace: "kgateway-system"
 
 # Container Image
 weather_image: "ghcr.io/geosp/mcp-weather:master"
-
-# Dynamic Code Loading
-# The container uses uvx to dynamically load code from GitHub
-# Benefits: Zero rebuild time, instant version switching, smaller images
-# Usage: Change the git reference in manifests to deploy different versions
-
-# Gateway Configuration
-gateway_hostname: "agentgateway.mixwarecs-home.net"
+service_name: "weather-mcp-dynamic"
+service_port: 3001
 ```
 
-### MCP Dynamic Deployment Specific
+The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http ...`,
+so the code is loaded from GitHub at startup: change the git reference to deploy a different
+version without rebuilding the image.
+
+By default the geocoding cache is in memory, per pod. To share it in Redis instead, install the
+extra and select the backend in the container spec:
 
 ```yaml
-# MCP Configuration
-mcp_only_mode: true
-service_prefix: "/weather-dynamic"
-
-# Backend uses label selectors for auto-discovery
-backend_type: "MCP"
-selector_labels:
-  app: "weather-mcp-dynamic"
-  component: "mcp-server"
-```
-
-### REST API Deployment Specific
-
-```yaml
-# REST Configuration
-rest_only_mode: true
-service_prefix: "/weather-api"
-
-# Static backend with explicit host/port
-backend_type: "Static"
-static_hosts:
-  - host: "weather-rest-api.ai-services.svc.cluster.local"
-    port: 80
+args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", ...]
+env:
+  - name: WEATHER_CACHE_BACKEND
+    value: "redis"
+  - name: MCP_REDIS_HOST
+    value: "redis.example.com"  # ← Your Redis host (no caching if unreachable)
 ```
 
 ### Environment-Specific Customization
 
-**Development Environment:**
-- Use single replica
-- Reduce resource limits
-- Enable debug logging
-- Use NodePort instead of LoadBalancer
+**Development:** single replica, reduced resource limits, `--log-level DEBUG`
 
-**Staging Environment:**
-- Use staging image tags
-- Add staging-specific annotations
-- Configure staging gateway routes
-
-**Production Environment:**
-- Use specific release tags (not `master`)
-- Increase resource requests/limits
-- Add monitoring and alerting
-- Configure backup and disaster recovery
+**Production:** pin a release (git tag) instead of `master`, increase resource requests/limits,
+add monitoring and alerting
 
 ## Testing Deployments
 
-### MCP Dynamic Deployment Tests
-
-The MCP Dynamic playbook includes comprehensive testing:
-
 ```bash
-# Health check via K-Gateway
-curl http://agentgateway.mixwarecs-home.net/weather-dynamic/health
+# Playbook: test via cluster service (default) or via the gateway
+ansible-playbook weather-mcp-mcp.yml -e test_endpoint=internal
+ansible-playbook weather-mcp-mcp.yml -e test_endpoint=gateway
 
-# Direct MCP protocol test (requires MCP client)
-# Configured in .vscode/mcp.json for VS Code integration
+# From your machine, with the MCP test client
+./test-mcp.sh --url http://agentgateway.mixwarecs-home.net/weather-mcp-dynamic/mcp "Tokyo"
 ```
 
-### REST API Deployment Tests
-
-The REST API playbook includes comprehensive testing:
-
-```bash
-# Health check
-curl http://agentgateway.mixwarecs-home.net/weather-api/health
-
-# Weather API
-curl "http://agentgateway.mixwarecs-home.net/weather-api/weather?location=Paris"
-
-# OpenAPI specification
-curl http://agentgateway.mixwarecs-home.net/weather-api/openapi.json
-
-# Interactive API documentation
-open http://agentgateway.mixwarecs-home.net/weather-api/docs
-```
-
-### MCP Integration Test (Dynamic Deployment)
-
-After MCP Dynamic deployment, test integration with VS Code:
+### VS Code Integration
 
 1. **Update MCP configuration** (`.vscode/mcp.json`):
    ```json
    {
      "servers": {
-       "weather-dynamic-http": {
+       "weather-gateway": {
          "type": "http",
-         "url": "http://agentgateway.mixwarecs-home.net/weather-dynamic/"
+         "url": "http://agentgateway.mixwarecs-home.net/weather-mcp-dynamic/mcp"
        }
      }
    }
@@ -202,14 +113,10 @@ After MCP Dynamic deployment, test integration with VS Code:
    "Get weather forecast for Madrid"
    ```
 
-3. **Verify in K-Gateway UI:**
-   - Navigate to K-Gateway management interface
-   - Check "MCP Services" section
-   - Should show "weather-mcp-dynamic" as MCP Service type
+3. **Verify in K-Gateway UI:** the "MCP Services" section should list `weather-mcp-dynamic`
+   as an MCP Service.
 
 ## Troubleshooting
-
-### Common Issues
 
 **1. Route not accepted:**
 ```bash
@@ -217,134 +124,41 @@ kubectl get httproute weather-mcp-dynamic-route -n ai-services -o yaml
 # Check status.parents[].conditions for acceptance
 ```
 
-**2. Backend not recognized as MCP type:**
+**2. Backend not recognized as MCP type / service discovery issues:**
 ```bash
-kubectl get backend weather-mcp-dynamic-backend -n ai-services -o yaml
-# Verify labels and MCP type configuration
-```
-
-**3. Service discovery issues:**
-```bash
-kubectl get service weather-mcp-dynamic -n ai-services
 kubectl describe backend weather-mcp-dynamic-backend -n ai-services
-# Check label selectors match service labels
+kubectl get service weather-mcp-dynamic -n ai-services
+# Check spec.type: MCP and that the label selectors match the service labels
 ```
 
-**4. TrafficPolicy authentication:**
+**3. Gateway still requires authentication:**
 ```bash
-kubectl get trafficpolicy weather-mcp-dynamic-policy -n ai-services -o yaml
+kubectl get trafficpolicy -n ai-services -l app=weather-mcp-dynamic -o yaml
 # Verify authConfig.disabled: true
 ```
 
-**5. REST API CORS errors:**
+**4. Service not ready:**
 ```bash
-kubectl get trafficpolicy weather-rest-api-policy -n ai-services -o yaml
-# Check CORS allowOrigins format (must be full URLs)
+kubectl get pods -n ai-services -l app=weather-mcp-dynamic
+kubectl logs -n ai-services -l app=weather-mcp-dynamic
 ```
-
-## Environment-Specific Customization
-
-### Development Environment
-- Use single replica: `replicas: 1`
-- Reduce resources: `requests: {cpu: 50m, memory: 128Mi}`
-- Use NodePort for direct access
-- Enable debug logging: `MCP_DEBUG=true`
-
-### Staging Environment
-- Use staging image tags: `weather_image: "ghcr.io/geosp/mcp-weather:staging"`
-- Add staging annotations
-- Use staging-specific hostnames
-
-### Production Environment
-- Use specific release tags: `weather_image: "ghcr.io/geosp/mcp-weather:v1.0.0"`
-- Increase resources: `requests: {cpu: 200m, memory: 512Mi}`
-- Add monitoring and alerting
-- Configure backup strategies
 
 ## Cleanup
 
-Each deployment includes cleanup playbooks:
-
 ```bash
-# Clean up MCP Dynamic deployment
-ansible-playbook cleanup-weather-mcp-dynamic.yml
+# Ansible deployment
+ansible-playbook cleanup-weather-mcp-mcp.yml
 
-# Clean up REST API deployment  
-ansible-playbook cleanup-weather-rest-api.yml
-
-# Clean up manual manifests
-kubectl delete -f manifests/
-```
-
-## Architecture Decision Records
-
-### Why Dynamic MCP Backend?
-- **Auto-discovery**: Label selectors automatically detect MCP services
-- **UI Recognition**: K-Gateway properly identifies as "MCP Service"
-- **Protocol Native**: Uses StreamableHTTP for proper MCP transport
-- **Scalability**: Works with multiple replicas and service mesh
-
-### Why Static Backend for REST?
-- **HTTP Protocol**: Standard REST API doesn't use MCP transport
-- **Direct Routing**: Explicit host/port configuration for HTTP routing
-- **Documentation**: Serves OpenAPI docs and interactive Swagger UI
-- **CORS Support**: Enables web browser access to API endpoints
-
-### Transport Protocol Comparison
-| Transport | Use Case | K-Gateway Recognition | Client Integration |
-|-----------|----------|----------------------|-------------------|
-| **StreamableHTTP** | MCP tools | ✅ MCP Service | VS Code MCP extension |
-| **HTTP** | REST APIs | ❌ Static | curl, browsers, HTTP clients |
-
-**2. Service not ready:**
-```bash
-kubectl get pods -n ai-services -l app=weather-mcp
-kubectl logs -n ai-services -l app=weather-mcp
-```
-
-**3. Authentication still required:**
-```bash
-kubectl get trafficpolicy disable-weather-service-auth -n ai-services -o yaml
-# Verify extAuth.disable and rbac.action: Allow
-```
-
-**4. LoadBalancer IP not assigned:**
-```bash
-kubectl get svc weather-mcp-external -n ai-services
-# Check with cloud provider load balancer configuration
-```
-
-### Debug Commands
-
-```bash
-# Check all weather-related resources
-kubectl get all,httproute,backend,trafficpolicy -n ai-services -l app=weather-mcp
-
-# Test internal connectivity
-kubectl run debug --image=curlimages/curl -it --rm -- sh
-curl http://weather-mcp.ai-services.svc.cluster.local/health
-
-# Verify gateway routing
-curl -v http://agentgateway.mixwarecs-home.net/weather-service/health
+# Manual manifests
+kubectl delete -f manifests/mcp-dynamic/
 ```
 
 ## Security Considerations
 
-### Authentication Bypass
-
-The Kubernetes deployment intentionally **disables authentication** for weather endpoints:
-
-**Why?**
-- MCP tools need direct API access
-- Weather data is public information
-- Simplifies client integration
-
-**How?**
-- Static Backend bypasses K-Gateway session management
-- TrafficPolicy explicitly disables extAuth and sets RBAC to Allow
-- Only affects `/weather-service/*` routes
-
-**Security Boundary:**
+The server serves HTTP **without authentication**. Access control belongs at the gateway or
+network level. These examples additionally disable gateway authentication for the weather route
+(TrafficPolicy with `authConfig.disabled: true`), because weather data is public and it
+simplifies client integration. Only the weather route is affected:
 
 ```mermaid
 flowchart TB
@@ -355,7 +169,7 @@ flowchart TB
     end
 
     subgraph B["🌐 Public Tool Routes"]
-        W["/weather-service/*"]
+        W["/weather-mcp-dynamic/*"]
         Z["/other-tool-service/*"]
         noteB["← Authentication bypassed"]
     end
@@ -363,33 +177,9 @@ flowchart TB
     A --> B
 ```
 
-### Production Security
+If you need the gateway to authenticate callers, remove that TrafficPolicy. If you need the
+server itself to authenticate, see the `create_auth_provider()` hook in
+[mcp-service-kit](https://github.com/geosp/mcp-service-kit).
 
-For production deployments, consider:
-
-- **Network policies** to restrict pod-to-pod communication
-- **Resource quotas** to prevent resource exhaustion
-- **Pod security standards** for container security
-- **Service mesh** for additional traffic encryption
-- **Monitoring** for suspicious usage patterns
-
-## Contributing Examples
-
-To add new deployment examples:
-
-1. Create subdirectory under `examples/`
-2. Include comprehensive README
-3. Add configuration templates
-4. Document prerequisites and testing
-5. Update this main examples README
-
-### Example Structure
-```
-examples/
-├── README.md (this file)
-├── new-deployment-type/
-│   ├── README.md
-│   ├── deploy.yml
-│   ├── config/
-│   └── tests/
-```
+For production deployments, also consider network policies, resource quotas, pod security
+standards and TLS at the gateway.

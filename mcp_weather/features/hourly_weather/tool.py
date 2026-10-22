@@ -10,7 +10,7 @@ from typing import Dict, Any
 
 from fastmcp import FastMCP
 
-from core.utils import inject_docstring, load_instruction
+from mcp_service_kit.utils import inject_docstring, load_instruction
 from mcp_weather.weather_service import WeatherService
 from mcp_weather.features.hourly_weather.models import WeatherResponse, WeatherRequest
 

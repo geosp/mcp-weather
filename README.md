@@ -1,12 +1,20 @@
 # Weather MCP Server - Project Structure
 
+An MCP server that provides weather forecasts and geocoding via the free Open-Meteo API.
+It is built on [mcp-service-kit](https://github.com/geosp/mcp-service-kit), which supplies the
+server base classes, CLI and configuration.
+
+> **Building your own MCP server?** Start from
+> [mcp-service-kit](https://github.com/geosp/mcp-service-kit) rather than this repository.
+> This project is just one service built on top of it.
+
 ## Installation
 
 ### Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - [uv](https://docs.astral.sh/uv/) package manager
-- Redis server (for caching)
+- Redis server (optional - only if you choose the Redis cache backend)
 
 ### Install from Source
 
@@ -15,34 +23,59 @@
 git clone https://github.com/geosp/mcp-weather.git
 cd mcp-weather
 
-# Install in development mode
+# Install in development mode (pulls mcp-service-kit v0.1.0 from GitHub)
 uv pip install -e .
+
+# Or, to use Redis as the cache backend
+uv pip install -e ".[redis]"
 
 # Verify installation
 uv run mcp-weather --help
-
-# Or run directly from virtual environment
-.venv/bin/mcp-weather --help
 ```
 
 ### Configuration
 
-Create a `.env` file in the project root:
+All settings come from environment variables. A `.env` file in the working directory is loaded
+automatically:
 
 ```bash
-# Required for HTTP modes with authentication
-AUTHENTIK_API_URL=http://your-authentik-instance
-AUTHENTIK_API_TOKEN=your_authentik_token
-
-# Optional configuration
+# Server (HTTP transport)
 MCP_HOST=0.0.0.0
 MCP_PORT=3000
-CACHE_DIR=~/.cache/weather
-CACHE_EXPIRY_DAYS=30
 
-# Redis configuration (if not using default)
-REDIS_URL=redis://localhost:6379/0
+# Optional: cache geocoding results in Redis instead of in memory
+# (needs the [redis] extra)
+WEATHER_CACHE_BACKEND=redis
+MCP_REDIS_HOST=localhost
+MCP_REDIS_PORT=6379
 ```
+
+Geocoding results are cached in memory by default, so no Redis is needed. With
+`WEATHER_CACHE_BACKEND=redis`, the cache is shared between processes and survives restarts; if
+Redis is unreachable the server keeps working without caching (a single warning is logged).
+See the [Environment Variables Reference](#environment-variables-reference) for the full list.
+
+### Run with Docker Compose
+
+[compose.yaml](compose.yaml) runs the server over HTTP using the published runner image
+(`ghcr.io/geosp/mcp-weather`, built from the [Dockerfile](Dockerfile)), so nothing is built locally:
+
+```bash
+docker compose up -d            # MCP endpoint: http://localhost:3000/mcp/
+docker compose logs -f
+docker compose down
+```
+
+`MCP_WEATHER_VERSION` (in the shell or `.env`) picks the code that runs:
+
+| `MCP_WEATHER_VERSION` | Runs |
+|---|---|
+| unset (default) | This checkout, mounted read-only, with the versions pinned in `uv.lock`. Code edits take effect on `docker compose restart`. |
+| a release tag, e.g. `v0.3.0` | That tag from GitHub, the same way the Kubernetes manifests run it |
+
+Other settings: `MCP_PORT` (host port, default `3000`), `LOG_LEVEL`, and `MCP_PUBLISH_ADDR`. The
+server has no authentication, so it is published on `127.0.0.1` only; set
+`MCP_PUBLISH_ADDR=0.0.0.0` to expose it on the network.
 
 ## Understanding the Model Context Protocol (MCP)
 
@@ -65,679 +98,301 @@ MCP supports two primary transport methods, each with different characteristics:
 - **Low Latency**: Communication happens through direct pipes without network overhead
 - **Simple Setup**: No network configuration required
 - **Local Only**: Limited to running on the same machine as the AI client
-- **Development Focus**: Primarily used during development and testing
 
 **HTTP:**
 - **Network-Based**: Communication over standard HTTP/HTTPS protocols
-- **Remote Access**: MCP servers can run anywhere on the network or internet
-- **Security Options**: Supports authentication, TLS, and other HTTP security features
-- **Scalability**: Allows for load balancing, clustering, and horizontal scaling
-- **Production Ready**: Suitable for production deployments serving multiple clients
+- **Remote Access**: MCP servers can run anywhere on the network
+- **Scalability**: Allows for load balancing and horizontal scaling
+- **Production Ready**: Suitable for deployments serving multiple clients (behind a gateway)
 
 ### Stateful vs. Stateless Approaches
 
-MCP implementations can take different approaches to managing state:
-
-**Stateless (REST-like):**
+**Stateless:**
 - **Request-Response Model**: Each tool invocation is a completely independent transaction
 - **No Server-Side Session**: The server doesn't maintain client-specific state between requests
 - **Simplicity**: Easier to scale horizontally and reason about
-- **Resilience**: Service can restart without losing client context
-- **Weather MCP Example**: Our implementation is primarily stateless, with each weather request containing all needed context
+- **Weather MCP Example**: Our implementation is stateless, with each weather request containing all needed context
 
 **Stateful:**
 - **Session-Based**: The server maintains session state for each client
 - **Context Preservation**: Information from previous interactions can influence current responses
-- **Complex Workflows**: Better supports multi-step operations that build on previous results
 - **Memory Usage**: Requires server-side storage for session data
-- **Potential Applications**: Tools that need to remember previous queries or maintain user preferences
 
 ### How Our Weather Service Works
 
-Our Weather MCP service exposes weather forecast capabilities to AI assistants through the MCP protocol, following this workflow:
+The service exposes two tools to AI assistants:
 
-1. **Tool Registration**: The service registers the `get_hourly_weather` tool with metadata and parameter schemas
-2. **Authentication**: Requests are authenticated using Authentik (an identity provider)
-3. **Tool Invocation**: When GitHub Copilot calls the weather tool, the request is processed by our FastMCP handler
-4. **Weather Retrieval**: The service:
+- `get_hourly_weather(location)` - current conditions and an hourly forecast
+- `geocode_location(location)` - coordinates and timezone for a place name
+
+Workflow for a weather request:
+
+1. **Tool Registration**: The service registers its tools with metadata and parameter schemas
+2. **Tool Invocation**: When GitHub Copilot calls a tool, the request is processed by FastMCP
+3. **Weather Retrieval**: The service:
    - Parses the location input
-   - Checks Redis for cached location coordinates
-   - If not cached, geocodes the location using Open-Meteo API
-   - Retrieves current weather and forecast from Open-Meteo API
+   - Checks the cache for location coordinates
+   - If not cached, geocodes the location using the Open-Meteo API
+   - Retrieves current weather and forecast from the Open-Meteo API
    - Formats the response with human-readable descriptions
-5. **Response**: The formatted weather data is returned to GitHub Copilot
+4. **Response**: The formatted weather data is returned to the client. Failures are raised as
+   FastMCP `ToolError`s, which the client receives as tool errors.
 
-Our implementation supports both stdio and HTTP transports, and takes a primarily stateless approach where each request is self-contained. We do use Redis caching for performance optimization, but this is transparent to the client and doesn't affect the protocol's stateless nature.
+Caching is transparent to the client and doesn't affect the protocol's stateless nature.
 
-### Framework Integration: FastMCP and FastAPI
-
-This project leverages two powerful frameworks that work together to provide a robust MCP implementation:
+### Framework Integration: FastMCP and mcp-service-kit
 
 **FastMCP:**
-- **Purpose**: Implements the Model Context Protocol specification in Python
-- **Role in Our Project**: 
-  - Provides the core MCP server infrastructure
-  - Handles tool registration and invocation
-  - Manages request/response serialization
-  - Supports both stdio and HTTP transports
-  - Processes authentication
-- **Advantages**:
-  - Reduces boilerplate code for MCP implementation
-  - Ensures protocol compliance
-  - Handles complex transport details transparently
+- Implements the Model Context Protocol specification in Python
+- Handles tool registration, invocation and serialization
+- Provides both stdio and HTTP (streamable HTTP) transports
 
-**FastAPI:**
-- **Purpose**: Modern, high-performance web framework for building APIs
-- **Role in Our Project**:
-  - Provides the HTTP server when operating in HTTP mode
-  - Enables RESTful API endpoints alongside MCP
-  - Handles request validation with Pydantic models
-  - Manages OpenAPI documentation
-  - Supports async operations for better performance
-- **Advantages**:
-  - Excellent performance characteristics
-  - Built-in validation and documentation
-  - First-class async/await support
-  - Type safety with Python type annotations
+**mcp-service-kit:**
+- `BaseService` / `BaseMCPServer` base classes that this project extends
+- `create_main_with_modes()` - the standard `--mode stdio|http` CLI
+- Pydantic settings classes (`BaseServerConfig`, `RedisCacheConfig`)
+- An optional Redis-backed cache that degrades to no caching when Redis is down
+- Helpers for loading tool docstrings from `instructions.md` files
 
-These frameworks are integrated in the core server implementation, which follows a layered architecture:
+Layering:
 
-1. **FastAPI** handles HTTP routing and REST API endpoints
-2. **FastMCP** processes MCP protocol requests and manages tools
-3. Our custom **WeatherService** provides the business logic
-4. **RedisCacheClient** manages caching for improved performance
+```
+FastMCP (protocol + transports)
+  └── mcp-service-kit (BaseMCPServer, CLI, config, cache)
+        └── mcp_weather (WeatherMCPServer, WeatherMCPService, tools)
+              └── WeatherService / GeocodingService → Open-Meteo API
+```
 
 ### Integration with GitHub Copilot
 
 When a user asks GitHub Copilot about the weather in a location:
 
 1. Copilot recognizes the intent to retrieve weather information
-2. Copilot formulates a properly structured request to the Weather MCP service
-3. The service authenticates the request using the provided token
-4. Weather data is fetched and returned in a structured format
-5. Copilot interprets the structured data and presents it to the user in natural language
-
-This interaction happens seamlessly, giving the impression that Copilot has real-time weather knowledge.
+2. Copilot calls the `get_hourly_weather` tool on the Weather MCP service
+3. Weather data is fetched and returned in a structured format
+4. Copilot interprets the structured data and presents it to the user in natural language
 
 ### VS Code Integration with mcp.json
 
-To connect GitHub Copilot in VS Code to this weather service, a configuration file at `.vscode/mcp.json` is used. Here's an example:
+The repository includes `.vscode/mcp.json` with two entries:
 
 ```json
 {
     "servers": {
-        "weather-direct-http": {
-            "type": "http",
-            "url": "http://agentgateway.example.com/weather-mcp",
-            "headers": {
-                "Authorization": "Bearer YOUR_AUTHENTIK_TOKEN"
-            }
-        },
-        "weather-direct": {
+        "weather": {
             "type": "stdio",
-            "command": "/path/to/your/venv/bin/python",
-            "args": ["-m", "mcp_weather.server"]
+            "command": "uv",
+            "args": ["run", "mcp-weather"]
+        },
+        "weather-http": {
+            "type": "http",
+            "url": "http://localhost:3000/mcp/"
         }
     },
     "inputs": []
 }
 ```
 
-This configuration allows:
-
-1. **HTTP Connection (Remote Service)**
-   - Connect to a hosted weather MCP service
-   - Authenticate using an Authentik token
-   - Access the service through an agent gateway
-
-2. **Direct stdio Connection (Local Development)**
-   - Launch the Python server directly
-   - Communicate via standard input/output
-   - Useful for development and debugging
-
-3. **SpecBridge Connection (Optional)**
-   - Connect through SpecBridge for schema-based validation
-   - Useful for testing against the API specification
+1. **stdio (Local Development)** - VS Code launches the server itself; nothing else to run.
+2. **HTTP** - connects to a server started with `./run-server.sh` (or `uv run mcp-weather --mode http`).
 
 # Weather Service Architecture
 
-## Service Design Overview
+## Key Components
 
-This project implements a weather service with two key interfaces:
-1. **MCP API**: For AI assistant interactions
-2. **REST API**: For standard web/application access
+1. **Server Layer (`server.py`)**:
+   - `WeatherMCPServer` extends `BaseMCPServer` from mcp-service-kit (title, description, version, client instructions)
+   - `WeatherMCPService` extends `BaseService`: creates the cache and services, registers the tools
+   - `main` is built with `create_main_with_modes()`
 
-### Key Components
+2. **Service Layer (`weather_service.py`, `geocoding_service.py`)**:
+   - Business logic for geocoding and weather retrieval from Open-Meteo
+   - Raises `ToolError` for API and network failures
 
-1. **Server Layer (server.py)**:
-   - Extends `BaseMCPServer` from the core module
-   - Provides both HTTP and stdio transports
-   - Configures authentication with Authentik
-   - Sets up CORS, error handling, and routing
-
-2. **Service Layer (weather_service.py)**:
-   - Core business logic for weather functionality
-   - Handles geocoding (location to coordinates)
-   - Fetches weather data from Open-Meteo API
-   - Formats responses for both MCP and REST
-
-3. **Feature Modules (`features/hourly_weather/`)**:
-   - Modular organization of functionality
-   - Contains separate files for:
-     - MCP tool definition (tool.py)
-     - REST API routes (`routes.py`)
-     - Shared data models (`models.py`)
+3. **Feature Modules (`features/hourly_weather/`, `features/geocoding/`)**:
+   - `tool.py` - MCP tool registration
+   - `models.py` - feature data models
+   - `instructions.md` - the tool description shown to the AI
 
 4. **Caching Layer**:
-   - Uses Redis for caching location coordinates
-   - Improves performance for frequently requested locations
+   - Location coordinates are cached; `WEATHER_CACHE_BACKEND` picks `memory` (default), `redis` or `none`
+   - The Redis backend (via mcp-service-kit) falls back to no caching if Redis is unavailable
 
-## Implementation Details
+## MCP Tool Implementation
 
-### MCP Tool Implementation
+Tools are registered with FastMCP, and their docstrings are loaded from each feature's
+`instructions.md`:
 
-This project implements MCP integration using the `FastMCP` framework with these key technical aspects:
-
-1. **Tool Registration and Routing**:
-   ```python
-   @mcp.tool()
-   async def get_hourly_weather(location: str) -> Dict[str, Any]:
-       # Implementation
-   ```
-
-2. **Authentication Provider**:
-   - Custom `AuthProvider` implementation validates Authentik tokens
-   - Token verification ensures only authorized clients can access the service
-
-3. **Transport Layer**:
-   - HTTP mode: `mcp.http_app()` provides an ASGI application
-   - stdio mode: Direct process communication without HTTP overhead
-
-4. **Tool Metadata and Docstrings as AI Instructions**:
-   - Docstrings and comments in tool functions become direct instructions for AI assistants
-   - The LLM receives these docstrings as part of its context when deciding how/when to use the tool
-   - Rich descriptions with examples help the AI understand when the tool is appropriate to use
-   - Parameter documentation guides the AI on how to properly format requests
-   - Example use cases in docstrings help the AI connect user queries to appropriate tool calls
-   - Return type documentation helps the AI understand and present the results effectively
-   
-   ```python
-   @mcp.tool()
-   async def get_hourly_weather(location: str) -> Dict[str, Any]:
-       """
-       Get hourly weather forecast for a location using Open-Meteo API
-       
-       This tool provides comprehensive weather data for AI assistants to help users
-       with weather queries. It requires authentication via Bearer token.
-       
-       Args:
-           location (str): City name or location identifier
-               Examples: "Tallahassee", "New York", "London, UK"
-               
-       Example Usage (in AI conversation):
-           User: "What's the weather like in Tallahassee?"
-           AI calls: get_hourly_weather("Tallahassee")
-           AI responds: "In Tallahassee, it's currently 22.5°C..."
-       """
-       # Implementation
-   ```
-   
-   This docstring directly instructs the AI on when to use this tool, what parameters to pass,
-   and how to interpret and present the results to the user. The detailed examples help the AI
-   recognize when user questions can be answered using this tool.
-
-## REST API Integration
-
-The service also provides a REST API using FastAPI:
-
-1. **Endpoint Registration**:
-   ```python
-   @router.get("/weather")
-   async def get_weather(location: str, token_data: TokenData = Depends(verify_token)):
-       # Implementation
-   ```
-
-2. **Shared Business Logic**:
-   - Both MCP tools and REST endpoints use the same `WeatherService` class
-   - Ensures consistent behavior across interfaces
-
-3. **API Documentation**:
-   - FastAPI generates OpenAPI documentation at `/docs`
-   - Includes request/response schemas and authentication requirements
-
-## Authentication Flow
-
-1. The client (AI assistant or web app) sends a request with an Authentik Bearer token
-2. The authentication middleware validates the token with Authentik's introspection endpoint
-3. If valid, the request proceeds; otherwise, a 401 Unauthorized response is returned
-
-## How to Use This Service
-
-### As an AI Assistant
-
-1. Configure Copilot to connect to this service via mcp.json
-2. Ask weather-related questions like "What's the weather in Paris?"
-3. The assistant will call the `get_hourly_weather` tool with the location parameter
-4. The service returns structured weather data that the assistant interprets for you
-
-### As a REST API Client
-
-```bash
-# Get weather for a specific location
-curl -H "Authorization: Bearer YOUR_TOKEN" http://localhost:3000/weather?location=London
+```python
+@mcp.tool()
+@inject_docstring(lambda: load_instruction("instructions.md", __file__))
+async def get_hourly_weather(location: str) -> Dict[str, Any]:
+    ...
 ```
+
+Docstrings become direct instructions for AI assistants: the LLM receives them when deciding
+how and when to call a tool, so rich descriptions, parameter documentation and example queries
+help it pick the right tool and format requests correctly. Keeping them in `instructions.md`
+lets you edit that guidance without touching code.
+
+## Authentication
+
+HTTP transport is served **without authentication**. Protect it at the gateway or network
+level (for example with agentgateway / K-Gateway, see [examples/](examples/README.md)).
+
+If you need authentication in the server itself, mcp-service-kit lets a server override
+`create_auth_provider()` to return a FastMCP auth provider (e.g. `JWTVerifier`); it is used in
+HTTP mode unless `--no-auth` / `MCP_AUTH_ENABLED=false` is set. This project does not override it.
 
 ## Running the Service
 
 ### Command Line Interface
 
-The service supports three different modes via a simple command-line interface:
-
 ```bash
-# Show help and available commands
+# Show help
 uv run mcp-weather --help
 
-# Run with stdio transport (default - for MCP clients like Claude Desktop)
+# stdio transport (default - for MCP clients like Claude Desktop or VS Code)
 uv run mcp-weather
-# or explicitly:
 uv run mcp-weather --mode stdio
 
-# Run MCP-only server over HTTP
-uv run mcp-weather --mode mcp --port 3000 --host 0.0.0.0
+# HTTP transport (MCP endpoint at http://HOST:PORT/mcp/)
+uv run mcp-weather --mode http --host 0.0.0.0 --port 3000
 
-# Run REST API server with MCP endpoint
-uv run mcp-weather --mode rest --port 3000 --host 0.0.0.0
-
-# Disable authentication (for development only)
-uv run mcp-weather --mode mcp --port 3000 --no-auth
-uv run mcp-weather --mode rest --port 3000 --no-auth
+# More logging
+uv run mcp-weather --mode http --log-level DEBUG
 ```
 
-**Mode Details:**
-- **stdio**: Uses stdin/stdout transport (perfect for MCP clients) - Default
-- **mcp**: HTTP-only MCP server (no REST endpoints)  
-- **rest**: Full HTTP server with both REST API and MCP endpoints
+**Options:**
+- **--mode**: `stdio` (default) or `http`
+- **--host**: Host to bind to in HTTP mode (default: 0.0.0.0)
+- **--port**: Port to bind to in HTTP mode (default: 3000)
+- **--log-level**: DEBUG, INFO (default), WARNING or ERROR
+- **--no-auth**: Disable the auth provider in HTTP mode (no effect here, since none is configured)
 
-**HTTP Mode Options:**
-- **--host**: Host to bind to (default: 0.0.0.0)
-- **--port**: Port to bind to (default: 3000)
-- **--no-auth**: Disable authentication (development only)
-
-### Legacy Scripts
-
-The included scripts are still available for backward compatibility:
+### Scripts
 
 ```bash
-# Run in MCP-only mode
+# Run the server over HTTP (extra arguments are passed through)
 ./run-server.sh
+./run-server.sh --port 3001 --log-level DEBUG
 
-# Run with both REST API and MCP endpoints
-./run-server.sh rest
+# Test a running HTTP server with the MCP client
+./test-mcp.sh
+./test-mcp.sh "Vancouver, Canada"
 ```
 
-This architecture provides a clean, modular, and secure implementation of an MCP service that can be used by AI assistants to retrieve real-time weather data.
+`./test-mcp.sh` runs `tools/test_weather_mcp_client.py`. It connects to `$MCP_URL`
+(default `http://localhost:3000/mcp/`, or pass `--url`) and sends `$MCP_TOKEN` (or `--token`)
+as a Bearer token only if one is given, e.g. when testing through a gateway that requires it:
 
-## Project Structure and Implementation
+```bash
+uv run python tools/test_weather_mcp_client.py --url http://localhost:3000/mcp/ "Paris, France"
+```
 
-### Complete File Organization
+## Project Structure
 
 ```
-core/
-├── __init__.py              # Package exports
-├── config.py                # Base configuration classes 
-├── cache.py                 # Redis caching infrastructure
-├── auth_mcp.py              # MCP authentication providers
-├── auth_rest.py             # REST API authentication
-├── authentik_client.py      # Client for Authentik API
-└── server.py                # Base server infrastructure
-
 mcp_weather/
 ├── __init__.py              # Package exports and metadata
-├── config.py                # Configuration management (Pydantic models)
+├── config.py                # AppConfig (kit server config, cache backend, Open-Meteo URLs)
+├── models.py                # Location and weather data models
 ├── weather_service.py       # Weather API client (Open-Meteo)
-├── routes.py                # Base routes (health check, service info)
-├── server.py                # Weather-specific server implementation
+├── geocoding_service.py     # Geocoding API client (Open-Meteo)
+├── server.py                # WeatherMCPServer / WeatherMCPService, entry point
 ├── README.md                # Feature-based architecture documentation
 ├── features/                # Feature modules
-│   ├── __init__.py          # Feature discovery
-│   ├── README.md            # Feature architecture docs
-│   └── hourly_weather/      # Hourly weather feature
-│       ├── __init__.py      # Feature exports
-│       ├── models.py        # Feature-specific models
-│       ├── routes.py        # Feature REST endpoints
-│       └── tool.py          # Feature MCP tools
+│   ├── __init__.py
+│   ├── README.md
+│   ├── hourly_weather/      # get_hourly_weather tool
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
+│   └── geocoding/           # geocode_location tool
+│       ├── models.py
+│       ├── instructions.md
+│       └── tool.py
 └── shared/                  # Shared components
-    ├── __init__.py          # Package exports
-    ├── README.md            # Shared components docs
-    └── models.py            # Shared models (base classes, errors)
+    ├── README.md
+    └── models.py            # Shared models (measurements, wind, coordinates)
+
+tools/test_weather_mcp_client.py   # MCP test client (used by test-mcp.sh)
+examples/kubernetes/               # Kubernetes deployment examples
 ```
 
 ## Module Dependencies
 
 ```
-core/server.py (base infrastructure)
-└── core/config.py (base configuration)
-
-mcp_weather/server.py (weather-specific server)
-├── core/server.py (inherits BaseMCPServer)
-├── config.py (configuration loading)
-├── core/cache.py (Redis caching via weather_service)
-├── weather_service.py (business logic)
-├── shared/models.py (error models)
-├── core/auth_mcp.py (MCP authentication)
-│   └── core/authentik_client.py
-├── routes.py (base routes)
-│   └── shared/models.py
-├── features/hourly_weather/routes.py (weather endpoints)
+mcp_weather/server.py
+├── mcp_service_kit (BaseMCPServer, BaseService, create_main_with_modes; create_redis_store for the Redis backend)
+├── config.py (AppConfig)
+├── weather_service.py / geocoding_service.py (business logic)
+├── features/hourly_weather/tool.py
 │   ├── weather_service.py
-│   ├── shared/models.py (errors)
-│   ├── hourly_weather/models.py (feature models)
-│   └── core/auth_rest.py
-└── features/hourly_weather/tool.py (MCP tool)
-    ├── weather_service.py
-    └── hourly_weather/models.py
+│   └── hourly_weather/models.py
+└── features/geocoding/tool.py
+    ├── geocoding_service.py
+    └── geocoding/models.py
 ```
 
 ## Separation of Concerns
 
-### 1. **config.py** - Configuration Layer
-- Loads environment variables
-- Validates configuration
-- Provides typed config objects
-- No business logic
-
-### 2. **core/cache.py** - Data Persistence
-- Redis-based location coordinate caching
-- JSON serialization/deserialization
-- Configurable TTL
-- Error handling with graceful fallback
-- Async-first API
-- Independent of weather logic
-
-### 3. **models.py** - Data Models
-- Request/response schemas
-- Pydantic validation
-- OpenAPI documentation
-- No business logic
-
-### 4. **core/auth_mcp.py & core/auth_rest.py** - Authentication
-- Reusable authentication providers
-- Integration with Authentik
-- Authentication for both MCP and REST APIs
-- Support for token validation
-
-### 5. **weather_service.py** - Business Logic
-- Weather API client
-- Geocoding
-- Data transformation
-- WMO code translation
-- No HTTP/routing concerns
-
-### 6. **routes.py** - HTTP Layer
-- FastAPI route definitions
-- Request validation
-- Error handling
-- Uses core.auth for authentication
-- Calls weather_service
-
-### 7. **tools/** - MCP Protocol Tools
-- Modular tool implementation
-- Automatic discovery and registration
-- Tool documentation and metadata
-- Each tool in its own file for maintainability
-
-### 8. **core/server.py** - Base Server Infrastructure
-- Abstract base classes for services and servers
-- Common functionality for all server types
-- Support for MCP-only and REST+MCP modes
-- Reusable across projects
-
-### 9. **mcp_weather/server.py** - Weather-Specific Server
-- Weather service implementation
-- Extends base server classes
-- Configuration specific to weather service
-- Entry point for application
+- **config.py** - typed configuration from environment variables; no business logic
+- **models.py** - Pydantic request/response schemas; no business logic
+- **weather_service.py / geocoding_service.py** - API clients, data transformation, WMO code translation; no transport concerns
+- **features/*/tool.py** - MCP tool registration only
+- **server.py** - wires config, cache, services and tools into the mcp-service-kit server
 
 ## Key Design Patterns
 
-### Dependency Injection
-```python
-# Weather service injected into routes and tools
-weather_service = create_weather_service(config)
-router = create_router(weather_service)
-register_tools(mcp, weather_service)
-```
-
-### Factory Pattern
-```python
-# Create configured instances
-def create_weather_service(config: AppConfig) -> WeatherService:
-    cache = LocationCache(config.cache)
-    return WeatherService(config.weather_api, cache)
-```
-
-### Adapter Pattern
-```python
-# Adapt existing auth for FastMCP
-class AuthentikAuthProvider(AuthProvider):
-    def __init__(self):
-        self.client = get_authentik_client()  # Use existing
-```
-
 ### Inheritance and Extension
 ```python
-# Extend base server classes
 class WeatherMCPServer(BaseMCPServer):
     @property
     def service_title(self) -> str:
         return "Weather MCP Server"
-        
-    # ... other overridden methods
 ```
 
-### Plugin Architecture
+### Dependency Injection
 ```python
-# Automatic tool discovery and registration
-def register_tools(mcp: FastMCP, weather_service: WeatherService) -> None:
-    # Dynamically discover and load all tool modules
-    for _, module_name, _ in pkgutil.iter_modules([package_path]):
-        module = importlib.import_module(f"{package_name}.{module_name}")
-        if hasattr(module, "register_tool"):
-            module.register_tool(mcp, weather_service)
-```
+# WeatherMCPService.initialize()
+cache = self._create_cache()  # memory, redis or none, from WEATHER_CACHE_BACKEND
+self.geocoding_service = GeocodingService(self.config.weather_api.geocoding_url, cache)
+self.weather_service = WeatherService(self.config.weather_api, cache)
 
-### Singleton Pattern
-```python
-# Global config instance
-_config: Optional[AppConfig] = None
-
-def get_config() -> AppConfig:
-    global _config
-    if _config is None:
-        _config = AppConfig.from_env()
-    return _config
-```
-
-## Usage Examples
-
-### 1. Run as MCP-only (stdio)
-```bash
-python -m mcp_weather.server
-```
-
-### 2. Run as MCP-only (HTTP with auth)
-```bash
-export MCP_TRANSPORT=http
-export MCP_ONLY=true
-export AUTHENTIK_API_URL=http://authentik.example.com/api/v3
-export AUTHENTIK_API_TOKEN=your_token
-python -m mcp_weather.server
-```
-
-### 3. Run as REST + MCP
-```bash
-export MCP_TRANSPORT=http
-export MCP_ONLY=false
-export AUTHENTIK_API_URL=http://authentik.example.com/api/v3
-export AUTHENTIK_API_TOKEN=your_token
-python -m mcp_weather.server
-```
-
-### 4. Use programmatically
-```python
-from mcp_weather import create_app
-
-app = create_app()
-
-# Run with uvicorn
-import uvicorn
-uvicorn.run(app, host="0.0.0.0", port=3000)
-```
-
-### 5. Use as ASGI app
-```bash
-gunicorn mcp_weather.server:create_app \
-    --worker-class uvicorn.workers.UvicornWorker \
-    --bind 0.0.0.0:3000
-```
-
-### 6. Test MCP functionality
-```bash
-# Run test client with authentication token
-./test-mcp.sh YOUR_AUTHENTIK_TOKEN
-
-# Test with specific location (supports city, country format)
-./test-mcp.sh YOUR_AUTHENTIK_TOKEN "Vancouver, Canada"
-
-# Examples with complex locations
-./test-mcp.sh YOUR_TOKEN "Tallahassee, FL, USA"
-./test-mcp.sh YOUR_TOKEN "Paris, France"
-```
-
-## Testing Each Module
-
-### Test config.py
-```python
-from mcp_weather.config import load_config
-
-config = load_config(validate=False)
-print(config.server.transport)
-print(config.cache.cache_dir)
-```
-
-### Test cache.py
-```python
-import asyncio
-from core.cache import RedisCacheClient
-from core.config import RedisCacheConfig
-
-async def test():
-    cache_config = RedisCacheConfig(
-        host="localhost",
-        port=6379,
-        db=0,
-        namespace="weather",
-        ttl=28800  # 8 hours in seconds
-    )
-    cache = RedisCacheClient(cache_config)
-    
-    # Store location data
-    test_data = {"latitude": 30.4383, "longitude": -84.2807, "name": "Tallahassee", "country": "US"}
-    await cache.set("tallahassee", test_data)
-    
-    # Retrieve location data
-    result = await cache.get("tallahassee")
-    if result:
-        print(result["name"], result["latitude"], result["longitude"])
-    
-    # Clean up
-    await cache.delete("tallahassee")
-
-asyncio.run(test())
-```
-
-### Test weather_service.py
-```python
-import asyncio
-from mcp_weather import create_weather_service, get_config
-
-async def test():
-    config = get_config()
-    service = create_weather_service(config)
-    weather = await service.get_weather("Tallahassee")
-    print(weather.current_conditions.temperature)
-
-asyncio.run(test())
-```
-
-### Test routes.py
-```python
-from fastapi.testclient import TestClient
-from mcp_weather import create_app
-
-client = TestClient(create_app())
-response = client.get("/health")
-assert response.status_code == 200
-print(response.json())
+# WeatherMCPService.register_mcp_tools()
+hourly_weather.tool.register_tool(mcp, self.weather_service)
+geocoding.tool.register_tool(mcp, self.geocoding_service)
 ```
 
 ## Environment Variables Reference
 
-| Variable | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `MCP_TRANSPORT` | Transport mode (stdio/http) | `stdio` | No |
-| `MCP_HOST` | HTTP bind address | `0.0.0.0` | No |
-| `MCP_PORT` | HTTP port | `3000` | No |
-| `MCP_ONLY` | Pure MCP mode (true/false) | `false` | No |
-| `MCP_AUTH_ENABLED` | Enable authentication (true/false) | `true` | No |
-| `AUTHENTIK_API_URL` | Authentik API URL | - | Yes (HTTP mode with MCP_AUTH_ENABLED=true) |
-| `AUTHENTIK_API_TOKEN` | Authentik API token | - | Yes (HTTP mode with MCP_AUTH_ENABLED=true) |
-| `MCP_REDIS_HOST` | Redis server host | `localhost` | No |
-| `MCP_REDIS_PORT` | Redis server port | `6379` | No |
-| `MCP_REDIS_DB` | Redis database number | `0` | No |
-| `MCP_REDIS_PASSWORD` | Redis password | `` | No |
-| `MCP_REDIS_NAMESPACE` | Redis key namespace | `weather` | No |
-| `MCP_REDIS_TTL` | Cache TTL in seconds | `28800` (8 hours) | No |
-| `WEATHER_API_URL` | Open-Meteo weather URL | (default) | No |
-| `WEATHER_GEOCODING_URL` | Open-Meteo geocoding URL | (default) | No |
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `MCP_TRANSPORT` | Transport mode (`stdio`/`http`) | `stdio` |
+| `MCP_HOST` | HTTP bind address | `0.0.0.0` |
+| `MCP_PORT` | HTTP port | `3000` |
+| `MCP_AUTH_ENABLED` | Use the auth provider in HTTP mode, if one is configured | `true` |
+| `WEATHER_CACHE_BACKEND` | Geocoding cache: `memory`, `redis` (needs the `[redis]` extra) or `none` | `memory` |
+| `WEATHER_CACHE_MAX_ENTRIES` | Locations kept by the memory backend | `1000` |
+| `MCP_REDIS_HOST` | Redis server host (Redis backend only, as are the other `MCP_REDIS_*`) | `localhost` |
+| `MCP_REDIS_PORT` | Redis server port | `6379` |
+| `MCP_REDIS_DB` | Redis database number | `0` |
+| `MCP_REDIS_PASSWORD` | Redis password | (none) |
+| `MCP_REDIS_NAMESPACE` | Redis key namespace | `weather` |
+| `MCP_REDIS_TTL` | Cache TTL in seconds | `28800` (8 hours) |
+| `MCP_REDIS_TIMEOUT` | Timeout per Redis operation, in seconds | `10.0` |
+| `WEATHER_GEOCODING_URL` | Open-Meteo geocoding URL | `https://geocoding-api.open-meteo.com/v1/search` |
+| `WEATHER_API_URL` | Open-Meteo weather URL | `https://api.open-meteo.com/v1/forecast` |
 
-## Next Steps
+CLI arguments (`--host`, `--port`, `--no-auth`) override the corresponding variables when given.
+When the server is started with the `mcp-weather` command, `--mode` (default `stdio`) always
+sets the transport, so use `--mode http` rather than `MCP_TRANSPORT` there.
 
-1. **Create README.md** with user documentation
-2. **Add tests** (pytest for each module)
-3. **Create .env.example** with sample configuration
-4. **Add deployment docs** (Docker, Kubernetes)
-5. **Create API documentation** (separate from OpenAPI)
-6. **Add monitoring/metrics** (if needed)
-7. **Performance testing** (load testing with locust)
-8. **Security audit** (dependency scanning, code review)
-
-### Implementation Features
+## Implementation Features
 
 - **Location Intelligence**: Smart handling of ambiguous locations (e.g., distinguishing "Paris, France" from "Paris, Texas")
 - **Weather Code Translation**: Converting numeric weather codes to human-readable descriptions
-- **Error Resilience**: Graceful degradation when services are unavailable
-- **Rate Limiting**: Protection against excessive API usage
-- **Caching Strategy**: Only coordinates are cached, ensuring weather data is always current
+- **Error Resilience**: No external services needed beyond Open-Meteo; API failures surface as tool errors
+- **Caching Strategy**: Only coordinates are cached, so weather data is always current
 - **Stateless Design**: Each request is self-contained for horizontal scalability
-
-### Benefits of MCP Integration
-
-For developers, MCP provides:
-- **Extended AI Capabilities**: Access to real-time data and specialized services
-- **Consistent Interface**: Standardized way to expose functionality to AI assistants
-- **Reduced Hallucinations**: AI responses based on factual, current data rather than training data
-- **Enhanced Development Experience**: More powerful AI assistance with access to external tools
-
-## Benefits of This Structure
-
-✅ **Clear separation** - Each file has one responsibility  
-✅ **Easy testing** - Modules can be tested independently  
-✅ **Maintainable** - Changes isolated to specific files  
-✅ **Reusable** - Components can be imported separately  
-✅ **Scalable** - Easy to add new features  
-✅ **Independent** - Doesn't depend on your bridge's structure  
-✅ **No duplication** - Reuses your core.auth infrastructure  
-✅ **Type-safe** - Pydantic models throughout  
-✅ **Well-documented** - Comprehensive docstrings  
-✅ **Production-ready** - Error handling, logging, validation

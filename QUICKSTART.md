@@ -1,19 +1,19 @@
 # Weather MCP Server
 
-A secure, Authentik-authenticated MCP server providing weather data via Open-Meteo API.
+An MCP server providing weather data via the Open-Meteo API, built on
+[mcp-service-kit](https://github.com/geosp/mcp-service-kit).
 
 ## Features
 
-- FastMCP 2.0 integration for AI tool access
-- REST API endpoints for web applications
-- Authentik Bearer token authentication
-- Location caching for performance
+- FastMCP integration for AI tool access
+- Tools: `get_hourly_weather(location)` and `geocode_location(location)`
+- Caching of geocoding results (in memory by default; Redis optional)
 - Free Open-Meteo API (no API key required)
 - Support for stdio and HTTP transports
 
 ## Quick Start
 
-This project uses `uv` for Python package management.
+This project uses `uv` for Python package management and requires Python 3.11+.
 
 ### Setup
 
@@ -25,66 +25,49 @@ This project uses `uv` for Python package management.
 ### Run the Server
 
 ```bash
-# Run in MCP-only mode
+# stdio transport (for local MCP clients)
+uv run mcp-weather
+
+# HTTP transport on port 3000
 ./run-server.sh
 
-# Run in REST+MCP mode
-./run-server.sh rest
+# Extra arguments are passed through to mcp-weather
+./run-server.sh --port 3001 --log-level DEBUG
 
-# Run with authentication disabled (useful for development/testing)
-./run-server.sh mcp noauth
-./run-server.sh rest noauth
-
-# Run in REST API mode (includes MCP endpoints)
-./run-server.sh rest
+# Or in Docker, on port 3000 (see README.md#run-with-docker-compose)
+docker compose up -d
 ```
 
-#### Available Endpoints in REST mode
+In HTTP mode the MCP endpoint is **http://localhost:3000/mcp/**. It is served without
+authentication; put it behind a gateway (e.g. agentgateway) when exposing it.
 
-- **Server**: http://0.0.0.0:3000
-- **API Documentation**: http://0.0.0.0:3000/docs
-- **Health Check**: http://0.0.0.0:3000/health (no auth required)
-- **MCP Endpoint**: http://0.0.0.0:3000/mcp
-
-REST API endpoints:
-- `GET /` - Service information
-- `GET /health` - Health check (no auth)
-- `GET /weather?location=<city>` - Get weather (auth required)
-- `POST /weather` - Get weather via JSON body (auth required)
-
-All endpoints except `/health` require Authentik Bearer token authentication.
+Configuration comes from environment variables or a `.env` file (`MCP_HOST`, `MCP_PORT`,
+`WEATHER_CACHE_BACKEND`, ...). See [README.md](README.md#environment-variables-reference) for the full list.
 
 ### Testing
 
-#### Test the MCP Client
+With the HTTP server running, in another terminal:
 
 ```bash
-# Run the MCP test client with your Authentik token
-./run-test.sh YOUR_AUTHENTIK_TOKEN
+# Default location (Tallahassee, FL, USA)
+./test-mcp.sh
+
+# Specific location
+./test-mcp.sh "Vancouver, Canada"
+
+# Different endpoint, e.g. through a gateway that requires a token
+MCP_URL=http://your-gateway/weather/mcp/ MCP_TOKEN=... ./test-mcp.sh
 ```
 
-#### Test the REST API
+### VS Code
 
-First, ensure the server is running in REST mode:
-```bash
-./run-server.sh rest
-```
-
-Then, in another terminal, test the REST API endpoints:
-
-```bash
-# Using the Bash script (requires curl and jq)
-./test-rest-api.sh YOUR_AUTHENTIK_TOKEN
-
-# Or using the Python script
-uv run python tools/test_rest_api.py YOUR_AUTHENTIK_TOKEN
-```
+`.vscode/mcp.json` defines a `weather` (stdio) server and a `weather-http` server pointing at
+`http://localhost:3000/mcp/`.
 
 ## Development
 
-This project uses a core auth provider module for authentication, which is shared
-across multiple services. The auth provider integrates with Authentik for secure 
-token-based authentication.
+The server is built on [mcp-service-kit](https://github.com/geosp/mcp-service-kit). If you want
+to build your own MCP server, start from that repository.
 
 ## License
 
