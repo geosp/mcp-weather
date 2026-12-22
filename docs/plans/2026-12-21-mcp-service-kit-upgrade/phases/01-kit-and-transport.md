@@ -22,7 +22,7 @@ via `MCP_TOOL_DISCOVERY`, and targets `/mcp`.
 
 ### 1. Dependency
 
-- [ ] 1.1 Update both `mcp-service-kit` pins in `pyproject.toml` to `v0.4.1` (keep the optional
+- [x] 1.1 Update both `mcp-service-kit` pins in `pyproject.toml` to `v0.4.1` (keep the optional
   `redis` extra), relock with uv 0.13.5, and add `tests/test_versions.py` asserting package metadata
   versions (R1, D1, R7). Verify: `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`,
   `uv run pytest tests/test_versions.py`.

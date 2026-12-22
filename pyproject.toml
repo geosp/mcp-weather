@@ -25,7 +25,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "mcp-service-kit @ git+https://github.com/geosp/mcp-service-kit@v0.1.0",
+    "mcp-service-kit @ git+https://github.com/geosp/mcp-service-kit@v0.4.1",
     "aiohttp>=3.9.0",
     "pydantic>=2.0.0",
     "pydantic-settings>=2.16",
@@ -34,7 +34,7 @@ dependencies = [
 [project.optional-dependencies]
 # Redis cache backend (WEATHER_CACHE_BACKEND=redis)
 redis = [
-    "mcp-service-kit[redis] @ git+https://github.com/geosp/mcp-service-kit@v0.1.0",
+    "mcp-service-kit[redis] @ git+https://github.com/geosp/mcp-service-kit@v0.4.1",
 ]
 
 # Optional dependencies for development

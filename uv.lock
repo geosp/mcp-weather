@@ -1208,13 +1208,15 @@ wheels = [
 
 [[package]]
 name = "mcp-service-kit"
-version = "0.1.0"
-source = { git = "https://github.com/geosp/mcp-service-kit?rev=v0.1.0#1c9a7b15059895414a95770ebce64acb7b53ba4a" }
+version = "0.4.1"
+source = { git = "https://github.com/geosp/mcp-service-kit?rev=v0.4.1#23ee415bb7e58b802862bcd84aa39f68c6950b13" }
 dependencies = [
     { name = "fastmcp" },
+    { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
+    { name = "referencing" },
 ]
 
 [package.optional-dependencies]
@@ -1271,8 +1273,8 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.9.0" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=23.0.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.25.0" },
-    { name = "mcp-service-kit", git = "https://github.com/geosp/mcp-service-kit?rev=v0.1.0" },
-    { name = "mcp-service-kit", extras = ["redis"], marker = "extra == 'redis'", git = "https://github.com/geosp/mcp-service-kit?rev=v0.1.0" },
+    { name = "mcp-service-kit", git = "https://github.com/geosp/mcp-service-kit?rev=v0.4.1" },
+    { name = "mcp-service-kit", extras = ["redis"], marker = "extra == 'redis'", git = "https://github.com/geosp/mcp-service-kit?rev=v0.4.1" },
     { name = "pydantic", specifier = ">=2.0.0" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0.0" },
