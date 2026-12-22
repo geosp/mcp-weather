@@ -47,8 +47,8 @@ class WeatherMCPService(BaseService):
             config: Application configuration
         """
         self.config = config
-        self.weather_service = None
-        self.geocoding_service = None
+        self.weather_service: WeatherService | None = None
+        self.geocoding_service: GeocodingService | None = None
 
     def initialize(self) -> None:
         """Initialize the weather service and its dependencies"""

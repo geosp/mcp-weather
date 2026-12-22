@@ -27,7 +27,7 @@ def register_tool(mcp: FastMCP, geocoding_service: GeocodingService) -> None:
     """
 
     @mcp.tool()
-    @inject_docstring(lambda: load_instruction("instructions.md", __file__))
+    @inject_docstring(lambda: load_instruction("instructions.md", __file__))  # type: ignore[untyped-decorator]
     async def geocode_location(location: str) -> dict[str, Any]:
         try:
             logger.info(f"Processing geocoding request for: {location}")

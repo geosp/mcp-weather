@@ -213,7 +213,7 @@ class GeocodingService:
             query = f"{city}"  # Don't include country in query, we'll filter by country later
 
         # Set up basic parameters
-        params = {
+        params: dict[str, str | int] = {
             "name": query,
             "count": 10,  # Request more results to filter
             "language": "en",

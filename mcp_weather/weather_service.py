@@ -6,7 +6,7 @@ Provides clean abstraction over the Open-Meteo API.
 """
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from fastmcp.exceptions import ToolError
@@ -187,7 +187,7 @@ class WeatherService:
         Raises:
             ToolError: For API errors or network issues
         """
-        params = {
+        params: dict[str, str | int | float] = {
             "latitude": latitude,
             "longitude": longitude,
             "current": "temperature_2m,relative_humidity_2m,apparent_temperature,"
@@ -212,7 +212,7 @@ class WeatherService:
 
                 data = await resp.json()
                 logger.debug(f"Fetched weather data for ({latitude}, {longitude})")
-                return data
+                return cast(dict[str, Any], data)
 
         except ToolError:
             raise
@@ -258,7 +258,7 @@ class WeatherService:
         Returns:
             List of HourlyForecast models (next 12 hours)
         """
-        forecast = []
+        forecast: list[HourlyForecast] = []
 
         if not hourly_data or "time" not in hourly_data:
             return forecast

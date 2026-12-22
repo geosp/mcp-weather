@@ -22,5 +22,5 @@ class GeocodingResponse(BaseModel):
 
     location: str = Field(..., description="Resolved location name")
     country: str = Field(..., description="Country where the location is situated")
-    coordinates: dict = Field(..., description="Latitude and longitude coordinates")
+    coordinates: dict[str, float] = Field(..., description="Latitude and longitude coordinates")
     timezone: str = Field(..., description="Timezone identifier for the location")
