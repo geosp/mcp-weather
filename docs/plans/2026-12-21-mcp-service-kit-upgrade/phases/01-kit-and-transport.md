@@ -34,7 +34,7 @@ via `MCP_TOOL_DISCOVERY`, and targets `/mcp`.
   covering the eager default plus `MCP_TOOL_DISCOVERY=dynamic` and `--tool-discovery dynamic` via
   `apply_cli_args_to_environment` (R2, D2, R7). Verify: `uv run pytest tests/test_config.py`.
 
-- [ ] 1.3 Keep `create_main_with_modes` wiring compatible with v0.4.1; add `tests/test_server.py`
+- [x] 1.3 Keep `create_main_with_modes` wiring compatible with v0.4.1; add `tests/test_server.py`
   for auth-refusal, `--no-auth`, `MCP_AUTH_ENABLED=false`, endpoint `/mcp`, and the no-auth warning
   (R3, D5, R7). Verify: `uv run pytest tests/test_server.py` and
   `uv run mcp-weather --mode http --port 3999` exits before serving.
