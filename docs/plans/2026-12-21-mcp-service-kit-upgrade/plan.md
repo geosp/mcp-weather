@@ -2,7 +2,7 @@
 title: Upgrade mcp-service-kit to v0.4.1
 status: closed
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 risk: rigorous
 triggers: [migration, public-contract, security]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
@@ -236,19 +236,20 @@ sync with the kit upgrade). The tag and publish stay owner-only.
   the expanded launch-docs list are updated in phase 03.
 
 ## Rollout & rollback
-## Rollout & rollback
 
-Order: phase 01 → phase 02 → phase 03 PRs, each behind `ci-ok`. During the pre-tag window, compose
-with `MCP_WEATHER_VERSION` unset runs the checkout, and the Kubernetes manifests run
+All three phases reach `master` through PR #4 (`feat/3-mcp-service-kit-upgrade`), behind `ci-ok`.
+Phases 02 and 03 were stacked into that branch through PR #5 (into phase 01's branch) and PR #6
+(into phase 02's branch); they were not separate merges to `master`. During the pre-tag window,
+compose with `MCP_WEATHER_VERSION` unset runs the checkout, and the Kubernetes manifests run
 `uvx --from git+https://github.com/geosp/mcp-weather` from the default branch (their image tag is
 the runner image `ghcr.io/geosp/mcp-weather:master`). Do not set `MCP_WEATHER_VERSION` to a
-pre-v0.4.0 tag. After the last phase merges, the owner tags `v0.4.0` and lets the existing Docker
-workflow publish; update release examples/comments in docs to `v0.4.0` (compose/README only; the
+pre-v0.4.0 tag. Once PR #4 merges, the owner tags `v0.4.0` and lets the existing Docker workflow
+publish; update release examples/comments in docs to `v0.4.0` (compose/README only; the
 Kubernetes manifests stay on the default branch) and pin deployment image/tag references if an
 operator chooses to. No cache migration is required: the geocoding cache dict shape is unchanged
-and no response-caching middleware is added. Rollback: revert the three phase merge commits
-together through PRs with `ci-ok`, and redeploy the previous `MCP_WEATHER_VERSION`/image/tag
-references an operator had set.
+and no response-caching middleware is added. Rollback: revert PR #4's merge commit with a PR
+behind `ci-ok`, and redeploy the previous `MCP_WEATHER_VERSION`/image/tag references an operator
+had set.
 
 ## Open questions
 
