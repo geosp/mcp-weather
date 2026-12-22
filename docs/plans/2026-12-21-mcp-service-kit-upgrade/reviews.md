@@ -63,3 +63,20 @@ All Blocker/Major findings are fixed; design review passes.
 ## 2026-12-21 · approved · plan
 
 Design review passed (round 2); plan and its three phases are approved.
+
+## 2026-12-21 · impl-review · phase 01 · round 1 · changes-requested
+Diff base: `ed603bb6207b62ba0880bbcfdfc2851c6427f604`; reviewed `0bf9cdef` (fix commit `c9e9bd8` reviewed after fixes)
+Reviewers: contract ✅ · failure ✅ · scope ✅ (run sequentially in fresh contexts)
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| IR1-1 | Major | contract, scope | Launch-path tests asserted whole-file substrings; deployment args/env and URL could regress while embedded VS Code config kept tests green | fixed: `tests/test_launch_paths.py` parses YAML and scopes to deployment args/env, compose service, VS Code block |
+| IR1-2 | Minor | failure, scope | `apply_cli_args_to_environment` leaked env vars past tests | fixed: `tests/test_config.py` replaces `os.environ` under monkeypatch; `tests/test_server.py` autouse fixture isolates env |
+| IR1-3 | Minor | failure, scope | Compose `${MCP_TOOL_DISCOVERY:-eager}` interpolation was not asserted | fixed: exact interpolation assertion in `tests/test_launch_paths.py` |
+| IR1-4 | Minor | contract, failure, scope | R2 eager listing of both tools and absence of discovery tools was untested | fixed: `tests/test_server.py::test_eager_server_lists_both_weather_tools` via in-process FastMCP client |
+| IR1-5 | Minor | contract, scope | `tests/test_versions.py` read `pyproject.toml` relative to CWD | fixed: resolves from `__file__` |
+| IR1-6 | Minor | failure, scope | Plan phase table said phases 02/03 draft while frontmatter approved; approved fields null | fixed: table and phase metadata aligned |
+| IR1-7 | Minor | failure | Compose comments still show `MCP_WEATHER_VERSION=v0.3.0`, incompatible with `--no-auth` | deferred: phase 03 task 3.4 (release examples update) |
+| IR1-8 | Nit | all | Pointless `app is not None` assertions; packaging import transitively from pytest; module/README docs assigned to phase 03; extra env isolation | fixed/removed assertions, env fixture added; packaging accepted via pytest; doc items deferred to phase 03 tasks 3.3/3.4 |
+
+All Blocker/Major findings are fixed; phase 01 implementation review passes.

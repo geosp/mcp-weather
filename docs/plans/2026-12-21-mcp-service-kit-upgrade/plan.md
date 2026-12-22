@@ -275,7 +275,7 @@ references an operator had set.
 
 | Phase | Title | Status | Tasks |
 | --- | --- | --- | --- |
-| 01 | Kit upgrade and transport settings | in-progress | 4/4 |
+| 01 | Kit upgrade and transport settings | impl-reviewed | 4/4 |
 | 02 | Typed tool contracts and error envelopes | approved | 0/5 |
 | 03 | Tests, docs, and release readiness | approved | 0/5 |
 
