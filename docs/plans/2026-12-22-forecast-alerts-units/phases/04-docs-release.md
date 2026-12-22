@@ -14,36 +14,41 @@ approved: null
 
 ## Goal
 
-Documentation, client/examples, version/lock, and agent status match the four-tool v0.5.0
-contract; offline checks and a recorded live smoke check/output-size comparison are complete, and
-the integrated work passes the final focused review with a PR linked to issue #7.
+Documentation, client/examples, and version/lock match the four-tool v0.5.0 contract; offline checks
+and recorded live smoke/output-size checks are complete; final focused review passes and a PR linked
+to issue #7 is prepared.
 
 ## Tasks
 
-- [ ] 4.1 Update `README.md`, `QUICKSTART.md`, `AGENTS.md` status, module/feature READMEs,
-  configuration reference, client script/tool docs, examples/compose/Kubernetes README version
-  references, and launch-doc scan lists for all four tools, units/auto, rolling/daily semantics,
-  alert status/coverage, timestamps/provenance/correlation, NWS env vars, nullable-weather and
-  timestamp-format changes, and limitations (R9 part). Verify: doc/client/config tests and `rg`
-  stale-pattern checks pass; geocoding instructions include `request_id`.
-- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with the project's
-  documented uv lock command, update version examples/tests, and keep release tag/publication
-  owner-only (R9, D8). Verify: `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`, and
-  version tests pass.
-- [ ] 4.3 Run the documented AGENTS checks from a clean checkout and record a manual live smoke
-  check in `docs/demos/2026-12-22-forecast-alerts-units/README.md` stating Result, Machine,
-  Versions, Who ran it, Commands, and Observations for rolling hourly, daily, metric/imperial/auto,
-  added variables, timezone/offset/provenance/request ID, and NWS supported/unsupported/empty
-  lookups where available; include serialized `structuredContent` byte comparison for v0.4.0 vs
-  new hourly `hours=12` (budget ≤4×) and a representative mapped alert payload, documenting any
-  justified growth without adding a compact format (R10 part, notes.md#d9). Verify: checks pass
-  and demo record contains all required fields/observations.
-- [ ] 4.4 Run the final focused implementation review per the repository profile (contract lens)
-  and record the issue-requested extra failure/scope lenses in `reviews.md` per
-  `docs/reviews/README.md`, using fresh reviewers and saving reports; resolve Blocker/Major
-  findings, then prepare/open the PR linked `Closes #7` after owner confirmation (R10, D8). Verify:
-  review records saved, required checks green, PR template completed, merge/tag automation absent.
+- [ ] 4.1 Update `README.md`, `QUICKSTART.md`, `AGENTS.md` status, module READMEs, configuration
+  reference, client script/tool docs, examples/compose/Kubernetes README version references, and
+  launch-doc lists for all four tools, units/auto mapping, rolling/daily semantics, alert status/
+  coverage/ordering/limits, timestamps/provenance/correlation, NWS env vars/egress/two-request
+  load, nullable-weather/time and timestamp changes, and limitations; add the ADR-0002 departure/
+  interface entry to `docs/decision-log.md` (R9 part, D7, D8). Verify: doc/client/config tests,
+  content assertions for required instructions, and `rg` stale-pattern checks (old two-tool
+  catalog/launch paths/version refs) pass.
+- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with documented uv lock
+  command, update version examples/tests, and assert default `nws_user_agent` derives from package
+  version (matching `mcp_weather.__version__`/metadata) so it cannot drift (R7/R9, D8). Verify:
+  `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`, version/UA tests pass.
+- [ ] 4.3 Run documented AGENTS checks from clean checkout and record a manual live smoke check in
+  `docs/demos/2026-12-22-forecast-alerts-units/README.md` stating Result, Machine, Versions, Who
+  ran it, Commands, and Observations for rolling hourly, daily, metric/imperial/auto, added
+  variables, timezone/offset/provenance/request ID, NWS supported/unsupported/empty lookups where
+  available, and multi-alert/oversize behavior; include output-size bytes for v0.4.0 vs new hourly
+  `hours=12` using `json.dumps(structuredContent, separators=(",", ":"), ensure_ascii=False).encode("utf-8")`
+  with v0.4.0 run from its tag/commit in a temporary worktree/venv and the same location/time/fixture
+  (budget ≤4×), plus one representative mapped multi-alert payload; record commands/raw bytes/no
+  compact format (R10 part, notes.md#d9). Verify: checks pass and record has all required fields and
+  observations.
+- [ ] 4.4 Run final implementation review per profile contract lens and record the issue-requested
+  extra failure/scope lenses in `reviews.md` per `docs/reviews/README.md`, using fresh reviewers and
+  saving verbatim reports; resolve Blocker/Major findings; use the `github-pr` skill to prepare a PR
+  linked `Closes #7` after owner confirmation, with template, plan trace, tests, and manual-check
+  evidence, and merge/tag automation absent (R10, D8). Verify: review records saved, required checks
+  green, PR template complete, owner-only merge/tag/publication handoff.
 
 ## Rollout
 
-None beyond the plan's Rollout & rollback.
+None beyond the plan's Rollout & rollback; document NWS egress and uncached two-request load.

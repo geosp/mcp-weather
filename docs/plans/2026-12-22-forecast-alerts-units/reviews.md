@@ -50,45 +50,45 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-02
 
 | ID | Sev | Lens | Finding | Resolution |
 | --- | --- | --- | --- | --- |
-| G1 | Major | fresh reader | Summary/What changes say existing field names remain without noting nullable `weather`/`weather_code`/direction and offset timestamps; mitigations omit unit/doc/size checks | open |
-| G2 | Major | fresh reader | `hours` accepted when omitted but R1 never states its default | open |
-| G3 | Major | fresh reader | R2/D3 omit conversion targets, precision/rounding, canonical display units, and metadata-check mechanics | open |
-| G4 | Major | fresh reader | D8/Impact do not name exact NWS URL config keys/defaults or whether points/alerts URLs are independently configurable | open |
-| G5 | Major | fresh reader | Provenance output shape, field names, source labels, and nullability are unspecified | open |
-| G6 | Major | fresh reader | `request_id` in "all four results" conflicts with unchanged `tool_error` envelopes; error-envelope contract ambiguous | open |
-| G7 | Major | fresh, zoom out | Local rolling boundary across DST folds is undefined (wall-clock addition can skip repeated/skipped hour and yield short horizon; exact-count test missing) | open |
-| G8 | Major | codebase fit, zoom out | `coverage.supported` contradicts itself after `/points` succeeds but `/alerts/active` fails; R5 says null, D2/3.1 say true | open |
-| G9 | Major | codebase fit, zoom out | Required safety/status instruction content has no content assertions (only stale-pattern scan) | open |
-| G10 | Major | zoom out | Alert payload growth has no effective bound/test (all alerts/full text retained; only one representative sample recorded) | open |
-| G11 | Minor | codebase fit | R9 names geocoding instructions for alert guidance but no task updates them for that | open |
-| G12 | Minor | codebase fit, zoom out | ADR-0002 departure needs `docs/decision-log.md` task and Impact entry | open |
-| G13 | Minor | codebase fit | Malformed 200 JSON/content-type response (`ContentTypeError`) currently falls into provider `ToolError`, not `internal_error`; no test | open |
-| G14 | Minor | codebase fit, zoom out | Phase 2 daily tool signature text is self-contradictory (stray `?`, conflicting annotations) | open |
-| G15 | Minor | codebase fit | Existing exact two-tool list assertions (`tests/test_contract.py`, `tests/test_server.py`) lack explicit update tasks | open |
-| G16 | Minor | codebase fit, zoom out | Headers/timeouts on `/points` ambiguous; two sequential 15s requests can exceed end-to-end client timeout/no overall deadline | open |
-| G17 | Minor | codebase fit | R8 opening says all four results expose instants/provenance; D4 only adds `request_id` to geocoding | open |
-| G18 | Minor | codebase fit, fresh reader | Output-size method not reproducible (serialization settings, same fixture/location/time, how to obtain/run v0.4.0 after bump) | open |
-| G19 | Minor | codebase fit | R5 "never cached with geocoding" lacks a per-call invocation/cache-unchanged test | open |
-| G20 | Minor | codebase fit, fresh reader | Legacy cache entries may lack `timezone` ("auto"), breaking zoneinfo/responses; country-name fallback behavior unclear | open |
-| G21 | Minor | codebase fit | Missing `current.time` vs null `current_age_seconds` contradicts required `CurrentConditions.time`; representation undefined | open |
-| G22 | Minor | codebase fit | New request models should explicitly reuse shared `LocationRequest`/invalid-location mapping | open |
-| G23 | Minor | codebase fit | Daily retrieval does not state reuse of shared forecast fetch/error/unit/log helper; copy drift risk | open |
-| G24 | Minor | codebase fit | D7 ADR-0002 departure disposition (new ADR vs decision-log exception) unstated | open |
-| G25 | Minor | zoom out | Short/empty `hourly.time` list behavior (success with fewer hours vs malformed) undefined | open |
-| G26 | Minor | zoom out | `/points` 400/404 classified unsupported without requiring valid NWS Problem Details `InvalidPoint` | open |
-| G27 | Minor | zoom out | `caplog` redaction tests must inspect `extra`/record attributes, not only text | open |
-| G28 | Minor | zoom out | Rollout omits NWS egress requirement and uncached two-request-per-call load/rate-limit note | open |
-| G29 | Minor | fresh reader | Project review-process/ADR/LocationInfo terms undefined for fresh reader | open |
-| G30 | Minor | fresh reader | "No stale docs patterns remain" undefined | open |
-| G31 | Minor | fresh reader | Daily fixed-offset vs sunrise IANA conversion rationale/example not explained | open |
-| G32 | Minor | fresh reader | Readability: Summary/R6/R8/R10/D5/D7 long/chained sentences and repeated facts | open |
-| G33 | Nit | codebase fit | `LAUNCH_DOCS` already contains hourly instructions; task 1.5 add-path instruction stale | open |
-| G34 | Nit | codebase fit | D4 leaves hourly schema field name "requested_hours (or equivalent)" unpinned | open |
-| G35 | Nit | codebase fit | Notes D1 lists current `snow_depth` but only hourly snow depth is modeled | open |
-| G36 | Nit | codebase fit | Phase 1.3 wording says "non-list `current`" though current is an object | open |
-| G37 | Nit | codebase fit | R8 `is_day` placed in provenance bullet though it is an R4 field | open |
-| G38 | Nit | codebase fit | Notes D4 coverage metadata lacks exact NWS source keys (`cwa`, `forecastZone`, `county`) | open |
-| G39 | Nit | codebase fit | Phase 4.4 should reference `github-pr` skill/required PR outputs | open |
-| G40 | Nit | codebase fit | D2 "rejected: empty success" ambiguous against allowed `success` with `alerts: []` | open |
-| G41 | Nit | zoom out | Default `nws_user_agent` version not tied to package version by test | open |
-| G42 | Nit | zoom out | Mapping source to `web` or `@id` loses one identifier when both present; preserve both | open |
+| G1 | Major | fresh reader | Summary/What changes say existing field names remain without noting nullable `weather`/`weather_code`/direction and offset timestamps; mitigations omit unit/doc/size checks | fixed: Summary, What changes, D4 |
+| G2 | Major | fresh reader | `hours` accepted when omitted but R1 never states its default | fixed: R1, What changes, Terms, D1 |
+| G3 | Major | fresh reader | R2/D3 omit conversion targets, precision/rounding, canonical display units, and metadata-check mechanics | fixed: R2, D3, notes D3 |
+| G4 | Major | fresh reader | D8/Impact do not name exact NWS URL config keys/defaults or whether points/alerts URLs are independently configurable | fixed: D8, Impact, notes D8 |
+| G5 | Major | fresh reader | Provenance output shape, field names, source labels, and nullability are unspecified | fixed: Terms Provenance, D4, notes D4 |
+| G6 | Major | fresh reader | `request_id` in "all four results" conflicts with unchanged `tool_error` envelopes; error-envelope contract ambiguous | fixed: Terms Correlation ID, R8, D4, D5, Assumptions |
+| G7 | Major | fresh, zoom out | Local rolling boundary across DST folds is undefined (wall-clock addition can skip repeated/skipped hour and yield short horizon; exact-count test missing) | fixed: R1, D1, notes D1, phase 1 task 1.3 |
+| G8 | Major | codebase fit, zoom out | `coverage.supported` contradicts itself after `/points` succeeds but `/alerts/active` fails; R5 says null, D2/3.1 say true | fixed: Terms Coverage, R5, D2, notes D2, phase 3 tasks 3.1/3.2 |
+| G9 | Major | codebase fit, zoom out | Required safety/status instruction content has no content assertions (only stale-pattern scan) | fixed: R9, phase 3 task 3.4 content assertions |
+| G10 | Major | zoom out | Alert payload growth has no effective bound/test (all alerts/full text retained; only one representative sample recorded) | fixed: D2, R7, notes D2, phase 3 task 3.2 (2 MiB cap/multi-alert/oversize) |
+| G11 | Minor | codebase fit | R9 names geocoding instructions for alert guidance but no task updates them for that | fixed: R9 geocoding wording |
+| G12 | Minor | codebase fit, zoom out | ADR-0002 departure needs `docs/decision-log.md` task and Impact entry | fixed: phase 4 task 4.1, Impact docs/decision-log |
+| G13 | Minor | codebase fit | Malformed 200 JSON/content-type response (`ContentTypeError`) currently falls into provider `ToolError`, not `internal_error`; no test | fixed: D7, notes D6/D7, phase 1 task 1.3, phase 2 task 2.2 |
+| G14 | Minor | codebase fit, zoom out | Phase 2 daily tool signature text is self-contradictory (stray `?`, conflicting annotations) | fixed: phase 2 task 2.3 exact signature |
+| G15 | Minor | codebase fit | Existing exact two-tool list assertions (`tests/test_contract.py`, `tests/test_server.py`) lack explicit update tasks | fixed: phase 2 task 2.3, phase 3 task 3.3 test updates |
+| G16 | Minor | codebase fit, zoom out | Headers/timeouts on `/points` ambiguous; two sequential 15s requests can exceed end-to-end client timeout/no overall deadline | fixed: R7, D8, notes D2/D8, phase 3 task 3.2 |
+| G17 | Minor | codebase fit | R8 opening says all four results expose instants/provenance; D4 only adds `request_id` to geocoding | fixed: R8, D4, notes D4 |
+| G18 | Minor | codebase fit, fresh reader | Output-size method not reproducible (serialization settings, same fixture/location/time, how to obtain/run v0.4.0 after bump) | fixed: R10, notes D9, phase 4 task 4.3 |
+| G19 | Minor | codebase fit | R5 "never cached with geocoding" lacks a per-call invocation/cache-unchanged test | fixed: R5, notes D2, phase 3 task 3.2 |
+| G20 | Minor | codebase fit, fresh reader | Legacy cache entries may lack `timezone` ("auto"), breaking zoneinfo/responses; country-name fallback behavior unclear | fixed: D1, D3, notes D1/D3, phase 1 task 1.1, phase 2 task 2.2 |
+| G21 | Minor | codebase fit | Missing `current.time` vs null `current_age_seconds` contradicts required `CurrentConditions.time`; representation undefined | fixed: R4, R8, D4, notes D4, phase 1 tasks 1.2/1.3 |
+| G22 | Minor | codebase fit | New request models should explicitly reuse shared `LocationRequest`/invalid-location mapping | fixed: phase 2 task 2.1, phase 3 task 3.1 |
+| G23 | Minor | codebase fit | Daily retrieval does not state reuse of shared forecast fetch/error/unit/log helper; copy drift risk | fixed: D6, phase 1 task 1.3, phase 2 task 2.2 |
+| G24 | Minor | codebase fit | D7 ADR-0002 departure disposition (new ADR vs decision-log exception) unstated | fixed: D7, notes D7, phase 4 task 4.1, ADR review at close |
+| G25 | Minor | zoom out | Short/empty `hourly.time` list behavior (success with fewer hours vs malformed) undefined | fixed: R1, D1, notes D1, phase 1 task 1.3 |
+| G26 | Minor | zoom out | `/points` 400/404 classified unsupported without requiring valid NWS Problem Details `InvalidPoint` | fixed: R7, notes D2/D7, phase 3 task 3.2 |
+| G27 | Minor | zoom out | `caplog` redaction tests must inspect `extra`/record attributes, not only text | fixed: D5, notes D5, phase 1 task 1.3, phase 3 task 3.2 |
+| G28 | Minor | zoom out | Rollout omits NWS egress requirement and uncached two-request-per-call load/rate-limit note | fixed: Rollout, phase 3/4 Rollout |
+| G29 | Minor | fresh reader | Project review-process/ADR/LocationInfo terms undefined for fresh reader | fixed: Terms (review profile/lenses, ADR review, LocationInfo) |
+| G30 | Minor | fresh reader | "No stale docs patterns remain" undefined | fixed: R9 stale patterns defined |
+| G31 | Minor | fresh reader | Daily fixed-offset vs sunrise IANA conversion rationale/example not explained | fixed: R3, D1, notes D1, phase 2 task 2.4 |
+| G32 | Minor | fresh reader | Readability: Summary/R6/R8/R10/D5/D7 long/chained sentences and repeated facts | fixed: Summary/R6/R8/R10/D5/D7 trimmed/split |
+| G33 | Nit | codebase fit | `LAUNCH_DOCS` already contains hourly instructions; task 1.5 add-path instruction stale | fixed: phase 1 task 1.5 (existing LAUNCH_DOCS path) |
+| G34 | Nit | codebase fit | D4 leaves hourly schema field name "requested_hours (or equivalent)" unpinned | fixed: D4/notes D4 pinned requested_hours |
+| G35 | Nit | codebase fit | Notes D1 lists current `snow_depth` but only hourly snow depth is modeled | fixed: notes D1/D6 current snow_depth removed |
+| G36 | Nit | codebase fit | Phase 1.3 wording says "non-list `current`" though current is an object | fixed: phase 1 task 1.3 non-object current wording |
+| G37 | Nit | codebase fit | R8 `is_day` placed in provenance bullet though it is an R4 field | fixed: R8 is_day removed from provenance bullet |
+| G38 | Nit | codebase fit | Notes D4 coverage metadata lacks exact NWS source keys (`cwa`, `forecastZone`, `county`) | fixed: notes D4 coverage NWS key mapping |
+| G39 | Nit | codebase fit | Phase 4.4 should reference `github-pr` skill/required PR outputs | fixed: phase 4 task 4.4 github-pr skill |
+| G40 | Nit | codebase fit | D2 "rejected: empty success" ambiguous against allowed `success` with `alerts: []` | fixed: D2 rejected wording clarified |
+| G41 | Nit | zoom out | Default `nws_user_agent` version not tied to package version by test | fixed: D8 default UA from package version, phase 4 task 4.2 test |
+| G42 | Nit | zoom out | Mapping source to `web` or `@id` loses one identifier when both present; preserve both | fixed: notes D4 source_url/source_id both, R6, phase 3 task 3.1 |
