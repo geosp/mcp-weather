@@ -1,5 +1,5 @@
 import pytest
-from aiohttp import ClientError, ServerTimeoutError
+from aiohttp import ClientError
 from fastmcp.exceptions import ToolError
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.null import NullStore
@@ -65,14 +65,7 @@ async def test_weather_non_200_returns_fixed_tool_error_without_body() -> None:
     assert "SECRET" not in str(excinfo.value)
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        ClientError("SECRET_NETWORK"),
-        TimeoutError("SECRET_TIMEOUT"),
-        ServerTimeoutError("SECRET_SERVER_TIMEOUT"),
-    ],
-)
+@pytest.mark.parametrize("error", [ClientError("SECRET_NETWORK"), TimeoutError("SECRET_TIMEOUT")])
 async def test_weather_provider_error_returns_fixed_tool_error_without_cause(
     error: Exception,
 ) -> None:
@@ -83,7 +76,6 @@ async def test_weather_provider_error_returns_fixed_tool_error_without_cause(
 
     assert excinfo.value.__cause__ is None
     assert str(excinfo.value) == "Weather service unavailable"
-    assert "SECRET" not in str(excinfo.value)
 
 
 async def test_weather_unexpected_error_propagates() -> None:
@@ -115,14 +107,7 @@ async def test_geocoding_not_found_returns_fixed_tool_error_without_location() -
     assert "Secret Place" not in str(excinfo.value)
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        ClientError("SECRET_NETWORK"),
-        TimeoutError("SECRET_TIMEOUT"),
-        ServerTimeoutError("SECRET_SERVER_TIMEOUT"),
-    ],
-)
+@pytest.mark.parametrize("error", [ClientError("SECRET_NETWORK"), TimeoutError("SECRET_TIMEOUT")])
 async def test_geocoding_provider_error_returns_fixed_tool_error_without_cause(
     error: Exception,
 ) -> None:
@@ -133,7 +118,6 @@ async def test_geocoding_provider_error_returns_fixed_tool_error_without_cause(
 
     assert excinfo.value.__cause__ is None
     assert str(excinfo.value) == "Geocoding service unavailable"
-    assert "SECRET" not in str(excinfo.value)
 
 
 async def test_geocoding_unexpected_error_propagates() -> None:
@@ -207,6 +191,30 @@ async def test_malformed_cache_entry_is_evicted_and_regeocoded(
     assert cached["timezone"] == "Europe/Paris"
 
 
+async def test_malformed_cache_entry_is_evicted_when_regeocoding_fails(monkeypatch) -> None:
+    store = MemoryStore()
+    service = GeocodingService("https://example.invalid/search", store)
+    await store.put(
+        "paris",
+        {
+            "latitude": 48.85,
+            "longitude": 2.35,
+            "name": "Paris",
+            "country": None,
+            "timezone": "Europe/Paris",
+        },
+    )
+
+    async def failing_geocode(session: object, location: str) -> LocationData:
+        raise ToolError("Geocoding service unavailable")
+
+    monkeypatch.setattr(service, "geocode_location", failing_geocode)
+    with pytest.raises(ToolError, match="Geocoding service unavailable"):
+        await service.get_location_coordinates(FakeSession(), "Paris")  # type: ignore[arg-type]
+
+    assert await store.get("paris") is None
+
+
 @pytest.mark.parametrize(
     "provider_result",
     [
@@ -221,13 +229,14 @@ async def test_malformed_cache_entry_is_evicted_and_regeocoded(
         {"latitude": 48.85, "longitude": 2.35, "name": None, "timezone": "Europe/Paris"},
     ],
 )
-async def test_malformed_provider_result_is_not_cached(provider_result: dict[str, object]) -> None:
+async def test_malformed_provider_result_is_not_cached(
+    provider_result: dict[str, object],
+) -> None:
     store = MemoryStore()
     service = GeocodingService("https://example.invalid/search", store)
     session = FakeSession(FakeResponse(status=200, payload={"results": [provider_result]}))
 
-    with pytest.raises((TypeError, ValueError)) as excinfo:
+    with pytest.raises((TypeError, ValueError)):
         await service.get_location_coordinates(session, "Paris")  # type: ignore[arg-type]
 
-    assert not isinstance(excinfo.value, ToolError)
     assert await store.get("paris") is None

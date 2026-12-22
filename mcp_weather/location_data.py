@@ -5,7 +5,7 @@ Location data record used for geocoding results and caching.
 from datetime import datetime
 from typing import Any
 
-from mcp_weather.shared.models import Coordinates
+from mcp_weather.shared.models import Coordinates, LocationInfo
 
 
 class LocationData:
@@ -24,19 +24,19 @@ class LocationData:
         timezone: str = "auto",
         cached_at: datetime | None = None,
     ):
-        coordinates = Coordinates(latitude=latitude, longitude=longitude)
-        if not isinstance(name, str):
-            raise TypeError("Location name must be a string")
-        if not isinstance(country, str):
-            raise TypeError("Location country must be a string")
-        if not isinstance(timezone, str):
-            raise TypeError("Location timezone must be a string")
-
-        self.latitude = coordinates.latitude
-        self.longitude = coordinates.longitude
-        self.name = name
-        self.country = country
-        self.timezone = timezone
+        if cached_at is not None and not isinstance(cached_at, datetime):
+            raise TypeError("cached_at must be a datetime")
+        location = LocationInfo(
+            name=name,
+            country=country,
+            coordinates=Coordinates(latitude=latitude, longitude=longitude),
+            timezone=timezone,
+        )
+        self.latitude = location.coordinates.latitude
+        self.longitude = location.coordinates.longitude
+        self.name = location.name
+        self.country = location.country
+        self.timezone = location.timezone
         self.cached_at = cached_at or datetime.now()
 
     def to_dict(self) -> dict[str, Any]:
