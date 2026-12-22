@@ -2,7 +2,7 @@
 # (the repo's Dockerfile: Python + uv, entrypoint uvx).
 #
 #   docker compose up -d
-#   # MCP endpoint: http://localhost:3000/mcp/
+#   # MCP endpoint: http://localhost:3001/mcp/
 #
 # Which code runs is set by MCP_WEATHER_VERSION (e.g. in .env):
 #   unset     this checkout, with the dependencies pinned in uv.lock.
@@ -11,6 +11,9 @@
 #
 # The server has no authentication, so it is only published on localhost.
 # Set MCP_PUBLISH_ADDR=0.0.0.0 to expose it on the network.
+#
+# The server listens on 3000 inside the container; MCP_PORT sets the host port
+# (default 3001, since 3000 is commonly taken by other dev servers).
 
 services:
   mcp-weather:
@@ -29,7 +32,7 @@ services:
       - mcp-weather
     command: ["--mode", "http", "--host", "0.0.0.0", "--port", "3000", "--log-level", "${LOG_LEVEL:-INFO}"]
     ports:
-      - "${MCP_PUBLISH_ADDR:-127.0.0.1}:${MCP_PORT:-3000}:3000"
+      - "${MCP_PUBLISH_ADDR:-127.0.0.1}:${MCP_PORT:-3001}:3000"
     environment:
       MCP_WEATHER_VERSION: ${MCP_WEATHER_VERSION:-}
       WEATHER_CACHE_BACKEND: memory
