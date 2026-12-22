@@ -114,3 +114,13 @@ Reviewers: contract ✅ · failure ✅ (no findings) · scope ✅ (run sequentia
 | IR3-7 | Minors/Nits | contract, scope | Legacy cache dict only tested at serialization scope; uv version mismatch in demo record; docs collective coverage; stub duplication | fixed: legacy dict read-path cache hit test added; demo record notes uv 0.13.5 lock and 0.9.4 runtime; QUICKSTART mentions typed output/error codes; stub duplication accepted (distinct cache branches) |
 
 All Blocker/Major findings are fixed; phase 03 implementation review passes.
+
+## 2026-12-21 · ADR review
+
+ADRs in force reviewed: none (no ADRs existed).
+ADRs created:
+- `docs/adrs/0001-eager-tool-discovery-default.md` — eager discovery default and env override boundary.
+- `docs/adrs/0002-typed-tool-outputs-and-structured-errors.md` — canonical typed outputs and kit error contract.
+- `docs/adrs/0003-auth-less-http-behind-gateway.md` — explicit no-auth HTTP behind gateway protection.
+
+Not recorded as ADRs: D1 (dependency pin), D3 compatibility re-export mechanics, D6 test-suite guard details, and D7 release/license correction; these are tactical or already captured in ADR-0002 and the project decision log.

@@ -1,13 +1,13 @@
 ---
 title: Upgrade mcp-service-kit to v0.4.1
-status: in-progress
+status: closed
 created: 2026-12-21
 updated: 2026-12-21
 risk: rigorous
 triggers: [migration, public-contract, security]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 approved: 2026-12-21
-adr_review: null
+adr_review: 2026-12-21
 ---
 
 # Upgrade mcp-service-kit to v0.4.1
