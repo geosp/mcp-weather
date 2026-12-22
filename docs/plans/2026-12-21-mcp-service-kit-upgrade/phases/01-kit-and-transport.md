@@ -41,7 +41,7 @@ via `MCP_TOOL_DISCOVERY`, and targets `/mcp`.
 
 ### 3. HTTP launch paths
 
-- [ ] 1.4 Update `compose.yaml`, `run-server.sh`, both Kubernetes deployment manifests, and
+- [x] 1.4 Update `compose.yaml`, `run-server.sh`, both Kubernetes deployment manifests, and
   `.vscode/mcp.json`: pass `--no-auth` to each HTTP command, set `MCP_TOOL_DISCOVERY` env to `eager`
   by default (no `--tool-discovery` CLI flag), use `/mcp` URLs without trailing slash, and keep
   compose's loopback publish default. Add `tests/test_launch_paths.py` asserting these launch-path

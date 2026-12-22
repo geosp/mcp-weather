@@ -94,6 +94,7 @@
                       - "0.0.0.0"
                       - "--port"
                       - "{{ service_port | string }}"
+                      - "--no-auth"
                     env:
                       - name: MCP_TRANSPORT
                         value: "http"
@@ -101,6 +102,8 @@
                         value: "{{ service_port | string }}"
                       - name: MCP_HOST
                         value: "0.0.0.0"
+                      - name: MCP_TOOL_DISCOVERY
+                        value: "eager"
                     ports:
                       - containerPort: "{{ service_port }}"
                         name: mcp-http
@@ -405,8 +408,8 @@
           {
             "weather-dynamic": {
               "command": "uvx",
-              "args": ["--from", "git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http"],
-              "env": {"MCP_TRANSPORT": "http"}
+              "args": ["--from", "git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", "--no-auth"],
+              "env": {"MCP_TRANSPORT": "http", "MCP_TOOL_DISCOVERY": "eager"}
             }
           }
           
@@ -415,7 +418,7 @@
             "weather-dynamic-http": {
               "transport": {
                 "type": "http",
-                "url": "http://agentgateway.mixwarecs-home.net/weather-mcp-dynamic/"
+                "url": "http://agentgateway.mixwarecs-home.net/weather-mcp-dynamic/mcp"
               }
             }
           }
