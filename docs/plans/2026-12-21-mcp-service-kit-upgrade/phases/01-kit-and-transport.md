@@ -1,9 +1,9 @@
 ---
 phase: 1
 title: Kit upgrade and transport settings
-status: draft
-branch: null
-base: null
+status: in-progress
+branch: feat/3-mcp-service-kit-upgrade
+base: ed603bb6207b62ba0880bbcfdfc2851c6427f604
 delivers: [R1, R2, R3, R4]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 impl_review: { status: none, rounds: 0, last: null }

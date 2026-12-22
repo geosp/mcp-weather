@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: Tests, docs, and release readiness
-status: draft
+status: approved
 branch: null
 base: null
 delivers: [R7, R8]

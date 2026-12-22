@@ -1,6 +1,6 @@
 ---
 title: Upgrade mcp-service-kit to v0.4.1
-status: approved
+status: in-progress
 created: 2026-12-21
 updated: 2026-12-21
 risk: rigorous

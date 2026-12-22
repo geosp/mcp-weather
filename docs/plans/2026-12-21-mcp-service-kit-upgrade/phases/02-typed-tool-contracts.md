@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: Typed tool contracts and error envelopes
-status: draft
+status: approved
 branch: null
 base: null
 delivers: [R5, R6]
