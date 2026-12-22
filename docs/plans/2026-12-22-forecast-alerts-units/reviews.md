@@ -40,3 +40,55 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-01
 | F30 | Nit | codebase fit, zoom out | `notes.md` alert field mapping uses semantic names rather than exact NWS keys | fixed: notes D4 NWS key mapping |
 | F31 | Nit | zoom out | ADR-0001 title/context still describes a two-tool catalog; record that it remains in force or revisit at close | fixed: Assumptions and Links ADR-0001 note |
 | F32 | Nit | zoom out | Output-size comparison covers only hourly `hours=12`, not alert payloads, and has no stated threshold/decision | fixed: R10, phase 4 task 4.3, notes D9 |
+
+## 2026-12-22 · design-review · plan · round 2 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ · zoom out ✅ (run sequentially in fresh contexts)
+Closed findings provided to reviewers: none (round 1 findings were all fixed, not contested/accepted/deferred)
+
+Commit reviewed: `8c6d7b6f818ab5e97aaafb9667fc1cb46bde2f84`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-02-fresh-reader.md`, `design-review-02-codebase-fit.md`, `design-review-02-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| G1 | Major | fresh reader | Summary/What changes say existing field names remain without noting nullable `weather`/`weather_code`/direction and offset timestamps; mitigations omit unit/doc/size checks | open |
+| G2 | Major | fresh reader | `hours` accepted when omitted but R1 never states its default | open |
+| G3 | Major | fresh reader | R2/D3 omit conversion targets, precision/rounding, canonical display units, and metadata-check mechanics | open |
+| G4 | Major | fresh reader | D8/Impact do not name exact NWS URL config keys/defaults or whether points/alerts URLs are independently configurable | open |
+| G5 | Major | fresh reader | Provenance output shape, field names, source labels, and nullability are unspecified | open |
+| G6 | Major | fresh reader | `request_id` in "all four results" conflicts with unchanged `tool_error` envelopes; error-envelope contract ambiguous | open |
+| G7 | Major | fresh, zoom out | Local rolling boundary across DST folds is undefined (wall-clock addition can skip repeated/skipped hour and yield short horizon; exact-count test missing) | open |
+| G8 | Major | codebase fit, zoom out | `coverage.supported` contradicts itself after `/points` succeeds but `/alerts/active` fails; R5 says null, D2/3.1 say true | open |
+| G9 | Major | codebase fit, zoom out | Required safety/status instruction content has no content assertions (only stale-pattern scan) | open |
+| G10 | Major | zoom out | Alert payload growth has no effective bound/test (all alerts/full text retained; only one representative sample recorded) | open |
+| G11 | Minor | codebase fit | R9 names geocoding instructions for alert guidance but no task updates them for that | open |
+| G12 | Minor | codebase fit, zoom out | ADR-0002 departure needs `docs/decision-log.md` task and Impact entry | open |
+| G13 | Minor | codebase fit | Malformed 200 JSON/content-type response (`ContentTypeError`) currently falls into provider `ToolError`, not `internal_error`; no test | open |
+| G14 | Minor | codebase fit, zoom out | Phase 2 daily tool signature text is self-contradictory (stray `?`, conflicting annotations) | open |
+| G15 | Minor | codebase fit | Existing exact two-tool list assertions (`tests/test_contract.py`, `tests/test_server.py`) lack explicit update tasks | open |
+| G16 | Minor | codebase fit, zoom out | Headers/timeouts on `/points` ambiguous; two sequential 15s requests can exceed end-to-end client timeout/no overall deadline | open |
+| G17 | Minor | codebase fit | R8 opening says all four results expose instants/provenance; D4 only adds `request_id` to geocoding | open |
+| G18 | Minor | codebase fit, fresh reader | Output-size method not reproducible (serialization settings, same fixture/location/time, how to obtain/run v0.4.0 after bump) | open |
+| G19 | Minor | codebase fit | R5 "never cached with geocoding" lacks a per-call invocation/cache-unchanged test | open |
+| G20 | Minor | codebase fit, fresh reader | Legacy cache entries may lack `timezone` ("auto"), breaking zoneinfo/responses; country-name fallback behavior unclear | open |
+| G21 | Minor | codebase fit | Missing `current.time` vs null `current_age_seconds` contradicts required `CurrentConditions.time`; representation undefined | open |
+| G22 | Minor | codebase fit | New request models should explicitly reuse shared `LocationRequest`/invalid-location mapping | open |
+| G23 | Minor | codebase fit | Daily retrieval does not state reuse of shared forecast fetch/error/unit/log helper; copy drift risk | open |
+| G24 | Minor | codebase fit | D7 ADR-0002 departure disposition (new ADR vs decision-log exception) unstated | open |
+| G25 | Minor | zoom out | Short/empty `hourly.time` list behavior (success with fewer hours vs malformed) undefined | open |
+| G26 | Minor | zoom out | `/points` 400/404 classified unsupported without requiring valid NWS Problem Details `InvalidPoint` | open |
+| G27 | Minor | zoom out | `caplog` redaction tests must inspect `extra`/record attributes, not only text | open |
+| G28 | Minor | zoom out | Rollout omits NWS egress requirement and uncached two-request-per-call load/rate-limit note | open |
+| G29 | Minor | fresh reader | Project review-process/ADR/LocationInfo terms undefined for fresh reader | open |
+| G30 | Minor | fresh reader | "No stale docs patterns remain" undefined | open |
+| G31 | Minor | fresh reader | Daily fixed-offset vs sunrise IANA conversion rationale/example not explained | open |
+| G32 | Minor | fresh reader | Readability: Summary/R6/R8/R10/D5/D7 long/chained sentences and repeated facts | open |
+| G33 | Nit | codebase fit | `LAUNCH_DOCS` already contains hourly instructions; task 1.5 add-path instruction stale | open |
+| G34 | Nit | codebase fit | D4 leaves hourly schema field name "requested_hours (or equivalent)" unpinned | open |
+| G35 | Nit | codebase fit | Notes D1 lists current `snow_depth` but only hourly snow depth is modeled | open |
+| G36 | Nit | codebase fit | Phase 1.3 wording says "non-list `current`" though current is an object | open |
+| G37 | Nit | codebase fit | R8 `is_day` placed in provenance bullet though it is an R4 field | open |
+| G38 | Nit | codebase fit | Notes D4 coverage metadata lacks exact NWS source keys (`cwa`, `forecastZone`, `county`) | open |
+| G39 | Nit | codebase fit | Phase 4.4 should reference `github-pr` skill/required PR outputs | open |
+| G40 | Nit | codebase fit | D2 "rejected: empty success" ambiguous against allowed `success` with `alerts: []` | open |
+| G41 | Nit | zoom out | Default `nws_user_agent` version not tied to package version by test | open |
+| G42 | Nit | zoom out | Mapping source to `web` or `@id` loses one identifier when both present; preserve both | open |

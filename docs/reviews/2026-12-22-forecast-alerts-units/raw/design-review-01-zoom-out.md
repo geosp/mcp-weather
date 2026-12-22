@@ -72,7 +72,7 @@ No Blockers found.
 
 ### m9 · Phase `delivers` metadata overstates what each phase completes
 - **Where:** `phases/01-shared-hourly.md` through `phases/04-docs-release.md` frontmatter.
-- **What is wrong:** Phase 1 and Phase 2 claim `delivers: [R2, R8]` when only parts are complete (daily/alert halves arrive later); Phase 3 claims R9 while docs, version, and live verification arrive in Phase 4. A gate treating `delivers` as completed requirements could approve an incomplete phase.
+- **What is wrong:** Phase 1 and Phase 2 claim `delivers: [R2, R8]` when only parts of those requirements are complete (daily/alert halves arrive later); Phase 3 claims R9 while docs, version, and live verification arrive in Phase 4. A gate treating `delivers` as completed requirements could approve an incomplete phase.
 - **Fix:** Mark partial advancement explicitly or list only requirements fully completed by the phase.
 
 ### m10 · Phase 1 verification points to a nonexistent README doc-scan list

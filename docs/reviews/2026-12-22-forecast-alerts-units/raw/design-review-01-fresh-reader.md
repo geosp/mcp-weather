@@ -4,7 +4,7 @@ The change implements issue #7 as the v0.5.0 contract: hourly forecasts become r
 
 ## From the whole plan
 
-The plan fixes rolling hourly selection (replacing midnight-based `forecast_days=1` slicing), adds typed `get_daily_weather` (1–16 days) and `get_weather_alerts`, adds explicit `metric`/`imperial`/`auto` units with an exposed effective `unit_system`, expands documented Open-Meteo variables, and adds RFC 3339 offset-aware timestamps, provenance, UTC `retrieved_at`, `current_age_seconds`, and a per-call `request_id`. It exists because the v0.4.0 server returned mostly elapsed hours in the morning and lacked daily forecasts, official alerts, imperial units, offset-aware instants, provenance, and correlation, so it could not support a five-day outlook or a "no alerts" claim. It also updates instructions, docs, examples, tests, and version to 0.5.0, with merge/tag/publication kept owner-only.
+The plan fixes rolling hourly selection (replacing midnight-based `forecast_days=1` slicing), adds typed `get_daily_weather` (1–16 days) and `get_weather_alerts`, adds explicit `metric`/`imperial`/`auto` units with an exposed effective `unit_system`, expands documented Open-Meteo variables, and adds RFC 3339 offset-aware timestamps, provenance, UTC `retrieved_at`, `current_age_seconds`, and a per-call `request_id`. It exists because the v0.4.0 server returned mostly elapsed hours in the morning, lacked daily forecasts, official alerts, imperial units, offset-aware instants, provenance, and correlation, so it could not support a five-day outlook or a "no alerts" claim. It also updates instructions, docs, examples, tests, and version to 0.5.0, with merge/tag/publication kept owner-only.
 
 ## How the existing system works, per this plan
 
