@@ -24,28 +24,28 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   `https://api.weather.gov/alerts/active`, `nws_points_url`/`WEATHER_NWS_POINTS_URL` default
   `https://api.weather.gov/points`, `nws_user_agent`/`WEATHER_NWS_USER_AGENT` default derived from
   package version `mcp-weather/{version} (https://github.com/geosp/mcp-weather)`) and alert models
-  (`WeatherAlertsResponse`, `WeatherAlert`, `AlertCoverage`, status/request inheriting shared
-  `LocationRequest`) mapping exact NWS keys: coverage `office`<-`cwa`, `forecast_zone`<-
-  `forecastZone`, `county`<-`county`, `supported: bool | None` (true when `/points` confirmed
-  support even if alerts fail, false valid invalid-point, null unverified); alert `source_url`<-
-  `web` and `source_id`<-`@id`/feature id both preserved; preserve provider strings/times/unknown/
-  nulls (R5-R8, D2, D4, D8). Verify: config env/default tests and alert model/schema tests.
-- [ ] 3.2 Implement separate `WeatherAlertsService` reusing geocoding and injected UTC clock with
-  one shared NWS request helper: both `/points/{latitude},{longitude}` and
+  (`WeatherAlertsResponse`, `WeatherAlert`, `AlertCoverage`, `WeatherAlertsRequest` inheriting shared
+  `LocationRequest`) with fixed `provider`/`scope` values, coverage `office`<-`cwa`,
+  `forecast_zone`<-`forecastZone`, `supported: bool | None` (true when `/points` confirmed support
+  even if alerts fail, false valid invalid-point, null unverified), nullable response `timezone`,
+  alert `id`<-`properties.id` else `feature.id`, `source_url`<-`web`, `source_id`<-`@id` else
+  feature id (both preserved), exact NWS keys (`instruction`, `area_desc`, `message_type`,
+  `sender_name`), preserving provider strings/times/unknown/nulls (R5-R8, D2, D4, D8). Verify: config env/default tests and alert model/schema tests.
+- [ ] 3.2 Implement separate `WeatherAlertsService` in `mcp_weather/weather_alerts_service.py` reusing geocoding and injected UTC clock: validate/geocode first (location/geocoding failures keep `tool_error` before NWS calls), then use one shared NWS request helper: both `/points/{latitude},{longitude}` and
   `/alerts/active?point=latitude,longitude` receive `User-Agent`, `Accept: application/geo+json`,
   per-request total/connect timeouts 10s/5s, one overall 15s deadline, and a 2 MiB response cap
   (oversized/malformed/transport/5xx/timeout/cap -> typed `unavailable`, `alerts: null`); only
   valid NWS `InvalidPoint` Problem Details 400/404 -> `unsupported`; never cache alerts (tests
   assert repeated provider calls and unchanged geocoding cache); map/preserve fields once without
   raw geometry/duplicates; sort deterministically by severity/urgency ranks then `id`/provider
-  index (missing/null/empty/"unknown"/case variants rank Unknown; output originals); future
-  onsets retained; legacy timezone "auto" uses `/points` `timeZone`; add retrieved_at/coverage/request ID,
-  correlated sanitized logs (caplog records/extra), and two-call different IDs (R5-R8, D2, D5, D7,
-  D8). Verify: fake-session tests cover polygon/non-polygon, future-onset distinct
+  index (known values matched case-insensitively; missing/null/empty/"unknown" variants rank Unknown; other strings after known casefold; output originals); future
+  onsets retained; legacy timezone "auto" uses `/points` `timeZone`; add retrieved_at/coverage/request ID, correlated sanitized logs (caplog records/extra), two-call different IDs; record ADR-0002 departure/qualification in `docs/decision-log.md`
+  during implementation, qualifying the earlier project row (R5-R8, D2, D5, D7, D8). Verify: fake-session tests cover polygon/non-polygon, future-onset distinct
   ends/expires, empty success, unknown/missing classifications, both endpoints headers/timeouts,
-  overall deadline, invalid-point vs malformed 400/404, oversized response, multi-alert long payload,
-  unsupported/unavailable, sorting ties, no-cache call count/cache unchanged, log sentinel/extra
-  checks, request IDs, and outbound guard additions in `tests/conftest.py`/`test_outbound_guard.py`.
+  overall deadline, valid InvalidPoint vs gateway/malformed 400/404, oversized response, multi-alert
+  long payload, unsupported/unavailable with nullable timezone, sorting ties, no-cache call
+  count/cache unchanged, log sentinel/extra checks, request IDs, and outbound guard additions for
+  `mcp_weather.weather_alerts_service` and `mcp_weather.features.weather_alerts.tool`.
 - [ ] 3.3 Register `get_weather_alerts` tool/service with shared geocoding service; preserve
   location/geocoding `tool_error` behavior, isolate alert outages from forecasts, expose typed
   status/null alerts with `request_id` in success results only and error envelopes unchanged;
@@ -54,14 +54,16 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   via `call_tool`; schema/status tests; invalid-location and both geocoding-error `tool_error`
   cases on alerts; alert `unavailable` while hourly still succeeds; request IDs; error envelope no
   `request_id`.
-- [ ] 3.4 Add `features/weather_alerts/instructions.md` and add new daily/alerts instruction paths
-  to `tests/test_docs.py` `LAUNCH_DOCS`; update hourly/daily instructions and server `instructions`
+- [ ] 3.4 Add `features/weather_alerts/instructions.md` and add only that new path to `tests/test_docs.py`
+  `LAUNCH_DOCS` (daily path already added in phase 2); update hourly/daily instructions, server
+  `instructions`, and `WeatherMCPServer.service_description` (dynamic bootstrap)
   so agents consult `get_weather_alerts` for warnings/severe-weather/safety/briefings making alert
   claims; document status/coverage scope, issuing-authority guidance, no-all-clear claims, and
   null/partial behavior (R9 part). Extend `tests/test_docs.py` with content assertions requiring
   the alert guidance, status semantics, no-all-clear rule, and geocoding `request_id` wording.
-  Verify: doc content/stale tests pass; server dynamic instructions remain concise.
+  Verify: doc content/stale tests pass; `service_description` and server dynamic instructions reflect four-tool guidance and remain concise.
 
 ## Rollout
 
-None beyond the plan's Rollout & rollback; also document NWS egress/two-request load in rollout/docs.
+None beyond the plan's Rollout & rollback; document NWS egress/two-request load and run AGENTS checks
+from clean checkout before first implementation review.

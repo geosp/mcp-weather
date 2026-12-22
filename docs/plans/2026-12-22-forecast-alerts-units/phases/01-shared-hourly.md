@@ -34,28 +34,34 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   fixed provenance strings (`current_source`, `forecast_source`), and `request_id`; make missing
   `weather`/`weather_code`/direction/current `time` nullable per D4/D6, keeping existing names.
   Keep compatibility re-exports canonical. Verify: model/schema/export tests, nullable missing and
-  wrong-type time cases.
-- [ ] 1.3 Update `WeatherService`/shared fetch helper (parameterized for hourly now and daily in
-  phase 2): request documented current/hourly variables with `forecast_hours=hours+1`, `timeformat=unixtime`,
+  wrong-type time cases; keep legacy `ForecastRequest` unchanged/deprecated (1-7 days) for import
+  compatibility while new `DailyWeatherRequest` owns 1-16 days.
+- [ ] 1.3 Update `WeatherService`/shared fetch helper (parameterized `_fetch_weather` in
+  `mcp_weather/weather_service.py` for hourly now and daily in phase 2): request documented current/hourly variables with `forecast_hours=hours+1`, `timeformat=unixtime`,
   resolved timezone, validated unit options; compute absolute local-hour boundary at/after injected
-  now (fractional priors, DST folds/skips), request default `hours=12`, filter epochs, serialize with
-  `zoneinfo`; decode JSON outside network exception mapping (`ContentTypeError` -> `internal_error`);
+  now (fractional offsets, DST folds/skips) after validating Open-Meteo response timezone when
+  legacy location timezone is "auto", request default `hours=12`, filter epochs, serialize with
+  `zoneinfo`; decode JSON outside network exception mapping (`ContentTypeError` -> `internal_error`)
+  in WeatherService and GeocodingService;
   missing/non-object `current` or missing/non-list `hourly.time` -> `internal_error`; shorter value
   arrays -> null; valid short/empty `hourly.time` -> fewer/zero entries; update old empty-forecast
   expectation; unit metadata validation/mismatch test; current age null for missing/future; remove
   raw upstream-body logs and use correlated logging in WeatherService/GeocodingService; remove raw
   body extra logging; preserve fixed provider `ToolError`/`from None` mapping (R1, R4, D1, D3-D7).
   Verify: provider tests cover 10:30/10:00/23:30/fractional, DST fold/skip exact counts, short/
-  empty time lists, malformed core, 200 ContentTypeError, unit mismatch, current-age null/future,
-  enriched fields, offsets, and `caplog.records`/extra sentinel/request-id checks.
+  empty time lists, malformed core, 200 ContentTypeError in forecast/geocoding, unit mismatch,
+  current-age null/future, legacy timezone auto, enriched fields, offsets, and `caplog.records`/
+  extra sentinel/request-id checks.
 - [ ] 1.4 Add `hours: Annotated[int, Field(ge=1, le=48)] = 12` and
   `units: Literal["metric", "imperial", "auto"] = "metric"` to `get_hourly_weather`, mirror in its
   request model inheriting shared `LocationRequest`, register correlation middleware via
   `WeatherMCPServer.create_middleware()` with outer scope/inner reuse/fallback, add `request_id` to
-  geocoding success response, and keep location validation/provider errors compatible (R1, D4, D5,
-  D7). Verify: in-process contract tests validate schema/fields, invalid bounds/enums
-  (`invalid_arguments`), existing error envelopes unchanged/no `request_id`, request IDs differ per
-  call and dynamic inner reuses outer ID, and geocoding instructions document `request_id`.
+  geocoding success response, update existing hourly/geocoding tool-handler logs to correlated
+  helpers, and keep location validation/provider errors compatible (R1, D4, D5, D7). Verify:
+  in-process contract tests validate schema/fields, invalid bounds/enums (`invalid_arguments`),
+  existing error envelopes unchanged/no `request_id`, request IDs differ per call and dynamic inner
+  reuses outer ID, tool-handler caplog records correlate, and geocoding instructions document
+  `request_id`.
 - [ ] 1.5 Update `features/hourly_weather/instructions.md` for `hours` default 12/`units`/`auto`,
   rolling upcoming horizon, offset-aware timestamps, model-derived current conditions, provenance,
   null/missing behavior, and native interval semantics; keep existing guidance concise (R9 part).
@@ -64,4 +70,5 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
 
 ## Rollout
 
-None beyond the plan's Rollout & rollback.
+None beyond the plan's Rollout & rollback; run AGENTS checks from a clean checkout before the first
+implementation review.

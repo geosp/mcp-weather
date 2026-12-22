@@ -24,23 +24,21 @@ to issue #7 is prepared.
   reference, client script/tool docs, examples/compose/Kubernetes README version references, and
   launch-doc lists for all four tools, units/auto mapping, rolling/daily semantics, alert status/
   coverage/ordering/limits, timestamps/provenance/correlation, NWS env vars/egress/two-request
-  load, nullable-weather/time and timestamp changes, and limitations; add the ADR-0002 departure/
-  interface entry to `docs/decision-log.md` (R9 part, D7, D8). Verify: doc/client/config tests,
-  content assertions for required instructions, and `rg` stale-pattern checks (old two-tool
-  catalog/launch paths/version refs) pass.
-- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with documented uv lock
-  command, update version examples/tests, and assert default `nws_user_agent` derives from package
-  version (matching `mcp_weather.__version__`/metadata) so it cannot drift (R7/R9, D8). Verify:
+  load, nullable-weather/time and timestamp changes, and limitations; verify/add the ADR-0002 departure/qualification interface row in `docs/decision-log.md` (new row
+  qualifying the earlier project row) (R9 part, D7, D8). Verify: doc/client/config tests, content assertions for required instructions, and `rg`
+  stale-pattern checks (old two-tool catalog/launch paths/version refs/module READMEs/compose) pass.
+- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from uv==0.13.5 uv lock` (also document command in docs/AGENTS if missing),
+  update version examples/tests, and assert default `nws_user_agent` derives from package version (matching `mcp_weather.__version__`/metadata) so it cannot drift (R7/R9, D8). Verify:
   `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`, version/UA tests pass.
 - [ ] 4.3 Run documented AGENTS checks from clean checkout and record a manual live smoke check in
   `docs/demos/2026-12-22-forecast-alerts-units/README.md` stating Result, Machine, Versions, Who
   ran it, Commands, and Observations for rolling hourly, daily, metric/imperial/auto, added
-  variables, timezone/offset/provenance/request ID, NWS supported/unsupported/empty lookups where
-  available, and multi-alert/oversize behavior; include output-size bytes for v0.4.0 vs new hourly
-  `hours=12` using `json.dumps(structuredContent, separators=(",", ":"), ensure_ascii=False).encode("utf-8")`
-  with v0.4.0 run from its tag/commit in a temporary worktree/venv and the same location/time/fixture
-  (budget ≤4×), plus one representative mapped multi-alert payload; record commands/raw bytes/no
-  compact format (R10 part, notes.md#d9). Verify: checks pass and record has all required fields and
+  variables, timezone/offset/provenance/request ID, and NWS supported/unsupported/empty lookups
+  where available; separately record fixture-backed reproducible output-size comparison using a
+  local frozen Open-Meteo fixture server, v0.4.0 from its tag/commit in a temporary worktree/venv
+  and new version with same location/time/fixture, exact `json.dumps(...)` bytes/ratio for hourly
+  `hours=12` (budget ≤4×), mapped multi-alert payload, and oversize behavior, no compact format
+  (R10 part, notes.md#d9). Verify: checks pass and record has all required fields and
   observations.
 - [ ] 4.4 Run final implementation review per profile contract lens and record the issue-requested
   extra failure/scope lenses in `reviews.md` per `docs/reviews/README.md`, using fresh reviewers and
@@ -51,4 +49,5 @@ to issue #7 is prepared.
 
 ## Rollout
 
-None beyond the plan's Rollout & rollback; document NWS egress and uncached two-request load.
+None beyond the plan's Rollout & rollback; document NWS egress/uncached two-request load and run
+AGENTS checks from clean checkout before first implementation review.

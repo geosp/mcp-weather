@@ -25,15 +25,15 @@ provenance, correlation, and instructions.
   wind-direction/measurement components; pin `requested_days`, preserve nulls, avoid raw hourly
   arrays (R2, R3, D4, D6, D7). Verify: model/schema tests cover fields, nulls, units, exports, and
   shared invalid-location reuse.
-- [ ] 2.2 Add daily retrieval using the shared parameterized fetch/validation helper from phase 1
-  (one helper handles network mapping, malformed 200 decode, unit metadata, sanitized correlation
+- [ ] 2.2 Add daily retrieval using the shared `_fetch_weather` fetch/validation helper from phase 1
+  in `mcp_weather/weather_service.py` (one helper handles network mapping, malformed 200 decode, unit metadata, sanitized correlation
   logs): Open-Meteo `daily` variables, `forecast_days=days`, resolved/injected UTC clock, resolved
   timezone (legacy "auto" from provider response; missing/unparseable -> malformed), timeformat
   unixtime, request-time `utc_offset_seconds` for provider date labels, `zoneinfo` sunrise/sunset,
   nulls/short/malformed handling, metadata mismatch (`internal_error`), retrieved-at/provenance/
   request ID (R2, R3, D1, D3, D4, D6, D7). Verify: provider tests cover 1-16 days, units/auto,
-  missing fields, date labels across offsets/DST, short/malformed/ContentTypeError, mismatch, legacy
-  timezone auto, and errors.
+  missing fields, date labels across offsets/DST, short/malformed daily core/ContentTypeError,
+  mismatch, legacy timezone auto, and errors.
 - [ ] 2.3 Register `get_daily_weather` with exact signature `location: str, days: Annotated[int,
   Field(ge=1, le=16)] = 7, units: Literal["metric", "imperial", "auto"] = "metric"`, wire server/
   service/exports, and update exact tool-list assertions (`tests/test_contract.py` and
@@ -49,4 +49,5 @@ provenance, correlation, and instructions.
 
 ## Rollout
 
-None beyond the plan's Rollout & rollback.
+None beyond the plan's Rollout & rollback; run AGENTS checks from a clean checkout before the first
+implementation review.

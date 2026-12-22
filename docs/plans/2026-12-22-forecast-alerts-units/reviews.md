@@ -102,30 +102,38 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-03
 
 | ID | Sev | Lens | Finding | Resolution |
 | --- | --- | --- | --- | --- |
-| H1 | Major | fresh reader | Summary omits documentation/instruction/release scope (R9/R10, docs, decision log, version, live check) | open |
-| H2 | Major | fresh reader | ADR-0002 and its departure are cited without saying what ADR-0002 accepted or what is departed from | open |
-| H3 | Major | fresh reader | Frontmatter `changes-requested` vs Decision log "fixes applied" leaves plan state unclear | open |
-| H4 | Major | fresh reader | R5 geocoding/invalid-location `tool_error` vs D7/R7 alert `unavailable`/`unsupported` precedence unclear | open |
-| H5 | Major | fresh reader, codebase fit | Manual output-size check requires same location/time/fixture for live v0.4.0 vs new, but live data/time varies and v0.4.0 has no injected clock/fixture; method not reproducible | open |
-| H6 | Major | fresh reader | Readability/ordering: R1/R5/R6/R10 overloaded rules, R6 tie-break ambiguous, Terms review-profile sentence unclear | open |
-| H7 | Major | codebase fit | R3 daily malformed/short data says values null while D7 requires malformed daily `internal_error`; split undefined | open |
-| H8 | Major | zoom out | Alert urgency rank order undefined (severity mapped, urgency only "same ranks") | open |
-| H9 | Major | zoom out | Legacy `timezone="auto"` cannot resolve from a valid `/points` invalid-point response that carries no timeZone, conflicting with required `unsupported` classification | open |
-| H10 | Minor | codebase fit | Dynamic bootstrap instructions stale because `WeatherMCPServer.service_description` not updated | open |
-| H11 | Minor | codebase fit | Existing tool-handler logs (hourly/geocoding tool modules) not assigned correlation updates | open |
-| H12 | Minor | codebase fit | New modules for shared fetch helper/WeatherAlertsService not named for outbound guard patches | open |
-| H13 | Minor | codebase fit | Clean-checkout checks assigned only to phase 4, not before each phase's first implementation review | open |
-| H14 | Minor | codebase fit | Legacy `ForecastRequest` daily bounds 1–7 conflict with new 1–16 horizon; kept/updated/deprecated undecided | open |
-| H15 | Minor | codebase fit | Existing project decision-log row contradicts alert typed unavailable without explicit supersede/qualification | open |
-| H16 | Minor | codebase fit | Legacy timezone "auto" resolution ordered inconsistently with forecast request: sending resolved timezone before response vs resolving after response | open |
-| H17 | Minor | codebase fit | `tests/test_docs.py` stale-pattern list omits module READMEs and compose/Kubernetes refs updated in phase 4 | open |
-| H18 | Minor | zoom out | `coverage.scope` and `coverage.provider` required values not pinned | open |
-| H19 | Minor | zoom out | ADR-0002 departure `docs/decision-log.md` entry scheduled only in phase 4 after phase 3 implements it | open |
-| H20 | Minor | zoom out | Malformed-200 `ContentTypeError` decode rule scoped to forecast, not geocoding provider | open |
-| H21 | Nit | codebase, zoom out | Phase 3.4 adds daily instructions path already added in phase 2.4 | open |
-| H22 | Nit | zoom out | R6/notes "case variants rank as Unknown" should distinguish known severities/urgencies matched case-insensitively from "unknown" variants only | open |
-| H23 | Nit | zoom out | Pin precedence for `WeatherAlert.id` (`properties.id` vs `feature.id`) and `source_id` (`@id` vs feature id) | open |
-| H24 | Nit | codebase fit | Phase 1.3 typo "fractional priors" | open |
-| H25 | Nit | codebase fit | Phase 4.2/notes refer to "documented uv lock command" without naming it; `AGENTS.md` lacks it | open |
-| H26 | Nit | codebase fit | Phase 3.1 "status/request inheriting LocationRequest" unclear; name the actual request model | open |
-| H27 | Nit | codebase fit | R6 uses "instructions"/"area" while D4/notes pin `instruction`/`area_desc` | open |
+| H1 | Major | fresh reader | Summary omits documentation/instruction/release scope (R9/R10, docs, decision log, version, live check) | fixed: Summary, What changes, R9, R10 |
+| H2 | Major | fresh reader | ADR-0002 and its departure are cited without saying what ADR-0002 accepted or what is departed from | fixed: Terms ADR-0002/ADR review, D7 |
+| H3 | Major | fresh reader | Frontmatter `changes-requested` vs Decision log "fixes applied" leaves plan state unclear | fixed: plan Decision log, frontmatter remains changes-requested pending round 4 |
+| H4 | Major | fresh reader | R5 geocoding/invalid-location `tool_error` vs D7/R7 alert `unavailable`/`unsupported` precedence unclear | fixed: R5, D2, D7, phase 3 tasks 3.2/3.3 precedence |
+| H5 | Major | fresh reader, codebase fit | Manual output-size check requires same location/time/fixture for live v0.4.0 vs new, but live data/time varies and v0.4.0 has no injected clock/fixture; method not reproducible | fixed: R10, notes D9, phase 4 task 4.3 (local frozen fixture server, v0.4.0 worktree/venv) |
+| H6 | Major | fresh reader | Readability/ordering: R1/R5/R6/R10 overloaded rules, R6 tie-break ambiguous, Terms review-profile sentence unclear | fixed: split R1/R5/R6/R10, pinned sort key/urgency, Terms review profile |
+| H7 | Major | codebase fit | R3 daily malformed/short data says values null while D7 requires malformed daily `internal_error`; split undefined | fixed: R3, notes D1/D2, phase 2 task 2.2 daily core vs short |
+| H8 | Major | zoom out | Alert urgency rank order undefined (severity mapped, urgency only "same ranks") | fixed: R6, D2, notes D7 urgency ranks |
+| H9 | Major | zoom out | Legacy `timezone="auto"` cannot resolve from a valid `/points` invalid-point response that carries no timeZone, conflicting with required `unsupported` classification | fixed: Terms Coverage, R5, D2/D3, Assumptions nullable alert timezone/unsupported precedence |
+| H10 | Minor | codebase fit | Dynamic bootstrap instructions stale because `WeatherMCPServer.service_description` not updated | fixed: R9, phase 3 task 3.4 service_description |
+| H11 | Minor | codebase fit | Existing tool-handler logs (hourly/geocoding tool modules) not assigned correlation updates | fixed: D5, phase 1 task 1.4 tool-handler logs |
+| H12 | Minor | codebase fit | New modules for shared fetch helper/WeatherAlertsService not named for outbound guard patches | fixed: D2/D6, phase 1 task 1.3, phase 3 task 3.2 module paths in outbound guard |
+| H13 | Minor | codebase fit | Clean-checkout checks assigned only to phase 4, not before each phase's first implementation review | fixed: Rollout, phases 1-4 Rollout clean-checkout checks |
+| H14 | Minor | codebase fit | Legacy `ForecastRequest` daily bounds 1–7 conflict with new 1–16 horizon; kept/updated/deprecated undecided | fixed: D4, phase 1 task 1.2 legacy ForecastRequest unchanged/deprecated; DailyWeatherRequest |
+| H15 | Minor | codebase fit | Existing project decision-log row contradicts alert typed unavailable without explicit supersede/qualification | fixed: D7, notes D7, phase 3 task 3.2 decision-log new row qualifying earlier row |
+| H16 | Minor | codebase fit | Legacy timezone "auto" resolution ordered inconsistently with forecast request: sending resolved timezone before response vs resolving after response | fixed: D1, D3, notes D1/D3, phase 1 task 1.3, phase 2 task 2.2 timezone=auto after response |
+| H17 | Minor | codebase fit | `tests/test_docs.py` stale-pattern list omits module READMEs and compose/Kubernetes refs updated in phase 4 | fixed: R9, phase 4 task 4.1 stale list includes module READMEs/compose |
+| H18 | Minor | zoom out | `coverage.scope` and `coverage.provider` required values not pinned | fixed: Terms Coverage fixed provider/scope values, D2, phase 3 task 3.1 |
+| H19 | Minor | zoom out | ADR-0002 departure `docs/decision-log.md` entry scheduled only in phase 4 after phase 3 implements it | fixed: phase 3 task 3.2 records decision-log entry during implementation; phase 4 verifies |
+| H20 | Minor | zoom out | Malformed-200 `ContentTypeError` decode rule scoped to forecast, not geocoding provider | fixed: D6, D7, notes D6/D7, phase 1 task 1.3 geocoding ContentTypeError |
+| H21 | Nit | codebase, zoom out | Phase 3.4 adds daily instructions path already added in phase 2.4 | fixed: phase 3 task 3.4 adds only alerts instruction path |
+| H22 | Nit | zoom out | R6/notes "case variants rank as Unknown" should distinguish known severities/urgencies matched case-insensitively from "unknown" variants only | fixed: R6, D2, notes D7 case-insensitive known ranking wording |
+| H23 | Nit | zoom out | Pin precedence for `WeatherAlert.id` (`properties.id` vs `feature.id`) and `source_id` (`@id` vs feature id) | fixed: R6, D4, notes D4, phase 3 task 3.1 id/source_id precedence |
+| H24 | Nit | codebase fit | Phase 1.3 typo "fractional priors" | fixed: phase 1 task 1.3 fractional offsets wording |
+| H25 | Nit | codebase fit | Phase 4.2/notes refer to "documented uv lock command" without naming it; `AGENTS.md` lacks it | fixed: D8, notes D8, phase 4 task 4.2 exact uvx uv lock command |
+| H26 | Nit | codebase fit | Phase 3.1 "status/request inheriting LocationRequest" unclear; name the actual request model | fixed: phase 3 task 3.1 WeatherAlertsRequest inheriting LocationRequest |
+| H27 | Nit | codebase fit | R6 uses "instructions"/"area" while D4/notes pin `instruction`/`area_desc` | fixed: R6 exact instruction/area_desc/message_type/sender_name/source_url/source_id names |
+| H28 | Minor | fresh reader | Summary risks/mitigations omit network flakiness and outbound-guard/egress guidance | fixed: Summary |
+| H29 | Minor | fresh reader | Summary omits NWS provider/coverage semantics, uncached two requests, and oversize behavior | fixed: Summary/Terms |
+| H30 | Minor | fresh reader | Summary "Tests stay offline" conflicts with required live check | fixed: Summary/R10 (offline tests vs separate manual live check) |
+| H31 | Minor | fresh reader | Summary omits default metric units | fixed: Summary/What changes |
+| H32 | Minor | fresh reader | Project-specific terms (NWS, Problem Details, InvalidPoint, WMO code, cwa/forecastZone, LocationRequest, ToolError, notes.md, review lenses, ci-ok, caplog) unexplained | fixed: Terms |
+| H33 | Minor | fresh reader | D1 forecast_hours+1 rationale, D2 cache wording, review lens recording, phases traceability, notes-vs-demo evidence distinction | fixed: D1/D2/Terms/Assumptions/task refs |
+| H34 | Minor | fresh reader | Readability: D1 dense, D4 long, coverage nested, repeated status/units facts | fixed: D1/D4/Terms/R2-R8 trimmed |
+| H35 | Nit | fresh reader | R2 repeats default metric; decision notes links add clutter | fixed: R2 trimmed; required notes links retained |
