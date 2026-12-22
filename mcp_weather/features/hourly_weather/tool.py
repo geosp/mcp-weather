@@ -19,35 +19,27 @@ logger = logging.getLogger(__name__)
 
 
 def register_tool(mcp: FastMCP, weather_service: WeatherService) -> None:
-    """
-    Register the get_hourly_weather tool with the MCP server
-
-    Args:
-        mcp: FastMCP server instance
-        weather_service: WeatherService instance for fetching data
-    """
+    """Register the get_hourly_weather tool with the MCP server."""
 
     @mcp.tool()
     @inject_docstring(lambda: load_instruction("instructions.md", __file__))  # type: ignore[untyped-decorator]
     async def get_hourly_weather(location: str) -> WeatherResponse:
         try:
-            logger.info(f"MCP tool called: get_hourly_weather(location='{location}')")
-
             request = WeatherRequest(location=location)
-            weather_response = await weather_service.get_weather(request.location)
-
-            logger.info(
-                f"MCP tool completed: get_hourly_weather('{location}') -> "
-                f"{weather_response.current_conditions.temperature.value}°C"
-            )
-
-            return weather_response
-
         except ValidationError as e:
             logger.warning(f"MCP tool validation error: {e}")
             raise ToolError("Invalid location") from None
+
+        try:
+            logger.info(f"MCP tool called: get_hourly_weather(location='{request.location}')")
+            weather_response = await weather_service.get_weather(request.location)
+            logger.info(
+                f"MCP tool completed: get_hourly_weather('{request.location}') -> "
+                f"{weather_response.current_conditions.temperature.value}°C"
+            )
+            return weather_response
         except ToolError:
             raise
         except Exception as e:
-            logger.error(f"MCP tool error in get_hourly_weather('{location}'): {e}")
+            logger.error(f"MCP tool error in get_hourly_weather('{request.location}'): {e}")
             raise

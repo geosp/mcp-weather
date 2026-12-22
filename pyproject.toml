@@ -66,6 +66,7 @@ packages = ["mcp_weather"]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.25",
     "mypy>=1.13",
     "pytest>=8.3",
     "pytest-asyncio>=1.0",

@@ -21,20 +21,23 @@ logger = logging.getLogger(__name__)
 
 
 def register_tool(mcp: FastMCP, geocoding_service: GeocodingService) -> None:
-    """Register the geocode_location tool with the MCP server"""
+    """Register the geocode_location tool with the MCP server."""
 
     @mcp.tool()
     @inject_docstring(lambda: load_instruction("instructions.md", __file__))  # type: ignore[untyped-decorator]
     async def geocode_location(location: str) -> GeocodingResponse:
         try:
-            logger.info(f"Processing geocoding request for: {location}")
             request = GeocodingRequest(location=location)
+        except ValidationError as e:
+            logger.warning(f"MCP tool validation error: {e}")
+            raise ToolError("Invalid location") from None
 
+        try:
+            logger.info(f"Processing geocoding request for: {request.location}")
             async with ClientSession() as session:
                 location_data = await geocoding_service.get_location_coordinates(
                     session, request.location
                 )
-
             response = GeocodingResponse(
                 location=location_data.name,
                 country=location_data.country,
@@ -44,14 +47,12 @@ def register_tool(mcp: FastMCP, geocoding_service: GeocodingService) -> None:
                 ),
                 timezone=location_data.timezone,
             )
-            logger.info(f"Geocoded {location} to {location_data.name}, {location_data.country}")
+            logger.info(
+                f"Geocoded {request.location} to {location_data.name}, {location_data.country}"
+            )
             return response
-
-        except ValidationError as e:
-            logger.warning(f"MCP tool validation error: {e}")
-            raise ToolError("Invalid location") from None
         except ToolError:
             raise
         except Exception as e:
-            logger.error(f"MCP tool error in geocode_location('{location}'): {e}")
+            logger.error(f"MCP tool error in geocode_location('{request.location}'): {e}")
             raise

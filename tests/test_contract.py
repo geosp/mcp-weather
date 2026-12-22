@@ -2,6 +2,7 @@ import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from jsonschema import validate
+from pydantic import BaseModel, ValidationError
 
 from mcp_weather.config import AppConfig, WeatherServerConfig
 from mcp_weather.features.geocoding.models import GeocodingResponse
@@ -59,6 +60,8 @@ def build_app(
     tool_discovery: str = "eager",
     weather_error: Exception | None = None,
     geocode_error: Exception | None = None,
+    weather_response: WeatherResponse | None = None,
+    location_data: LocationData | None = None,
 ):
     config = AppConfig(
         server=WeatherServerConfig(
@@ -73,12 +76,12 @@ def build_app(
     async def fake_weather(location: str) -> WeatherResponse:
         if weather_error is not None:
             raise weather_error
-        return sample_weather_response()
+        return weather_response if weather_response is not None else sample_weather_response()
 
     async def fake_geocode(session: object, location: str) -> LocationData:
         if geocode_error is not None:
             raise geocode_error
-        return sample_location_data()
+        return location_data if location_data is not None else sample_location_data()
 
     monkeypatch.setattr(service.weather_service, "get_weather", fake_weather)
     monkeypatch.setattr(service.geocoding_service, "get_location_coordinates", fake_geocode)
@@ -238,3 +241,160 @@ def test_geocoding_response_model_fields() -> None:
         timezone="America/New_York",
     )
     assert response.coordinates.latitude == 30.4383
+
+
+@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+@pytest.mark.parametrize("arguments", [{}, {"location": 123}])
+async def test_schema_errors_for_both_tools(
+    monkeypatch: pytest.MonkeyPatch, tool_name: str, arguments: dict[str, object]
+) -> None:
+    app = build_app(monkeypatch)
+
+    async with Client(app) as client:
+        result = await client.call_tool(tool_name, arguments, raise_on_error=False)
+
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "invalid_arguments"
+
+
+async def test_dynamic_call_tool_supports_geocode_location(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = build_app(monkeypatch, tool_discovery="dynamic")
+
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "call_tool",
+            {"name": "geocode_location", "arguments": {"location": "Tallahassee"}},
+            raise_on_error=False,
+        )
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert set(result.structured_content) == {"location", "country", "coordinates", "timezone"}
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "error", "expected_message"),
+    [
+        (
+            "get_hourly_weather",
+            ToolError("Weather service unavailable"),
+            "Weather service unavailable",
+        ),
+        (
+            "geocode_location",
+            ToolError("Geocoding service unavailable"),
+            "Geocoding service unavailable",
+        ),
+    ],
+)
+async def test_upstream_tool_errors_for_both_tools(
+    monkeypatch: pytest.MonkeyPatch, tool_name: str, error: ToolError, expected_message: str
+) -> None:
+    kwargs = (
+        {"weather_error": error} if tool_name == "get_hourly_weather" else {"geocode_error": error}
+    )
+    app = build_app(monkeypatch, **kwargs)
+
+    async with Client(app) as client:
+        result = await client.call_tool(tool_name, {"location": "X"}, raise_on_error=False)
+
+    assert result.is_error is True
+    assert result.structured_content == {
+        "error": {"code": "tool_error", "message": expected_message}
+    }
+
+
+def make_validation_error() -> ValidationError:
+    class Model(BaseModel):
+        value: int
+
+    try:
+        Model(value="bad")
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("expected a ValidationError")
+
+
+@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+async def test_bad_location_data_coordinate_maps_to_internal_error(
+    monkeypatch: pytest.MonkeyPatch, tool_name: str
+) -> None:
+    bad_location = LocationData(
+        latitude="bad",  # type: ignore[arg-type]
+        longitude=1.0,
+        name="X",
+        country="Y",
+        timezone="UTC",
+    )
+    app = build_app(monkeypatch, location_data=bad_location)
+
+    async with Client(app) as client:
+        result = await client.call_tool("geocode_location", {"location": "X"}, raise_on_error=False)
+
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "internal_error"
+
+
+@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+async def test_validation_error_map_key_errors_to_internal_error(
+    monkeypatch: pytest.MonkeyPatch, tool_name: str
+) -> None:
+    kwargs = (
+        {"weather_error": make_validation_error()}
+        if tool_name == "get_hourly_weather"
+        else {"geocode_error": make_validation_error()}
+    )
+    app = build_app(monkeypatch, **kwargs)
+
+    async with Client(app) as client:
+        result = await client.call_tool(tool_name, {"location": "X"}, raise_on_error=False)
+
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "internal_error"
+
+
+@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+async def test_unexpected_exception_generic_message(
+    monkeypatch: pytest.MonkeyPatch, tool_name: str
+) -> None:
+    kwargs = (
+        {"weather_error": RuntimeError("SECRET_RUNTIME")}
+        if tool_name == "get_hourly_weather"
+        else {"geocode_error": RuntimeError("SECRET_RUNTIME")}
+    )
+    app = build_app(monkeypatch, **kwargs)
+
+    async with Client(app) as client:
+        result = await client.call_tool(tool_name, {"location": "X"}, raise_on_error=False)
+
+    assert result.is_error is True
+    assert result.structured_content is not None
+    error = result.structured_content["error"]
+    assert error["code"] == "internal_error"
+    assert "SECRET_RUNTIME" not in error["message"]
+    assert error["message"].startswith("Tool ")
+    assert "failed with an internal error" in error["message"]
+    assert len(error["message"]) <= 500
+
+
+def test_compat_models_reexports_are_canonical() -> None:
+    import mcp_weather.models as compat
+    from mcp_weather.features.geocoding import models as geocoding
+    from mcp_weather.features.hourly_weather import models as hourly
+    from mcp_weather.location_data import LocationData as CanonicalLocationData
+    from mcp_weather.shared import models as shared
+
+    assert compat.CurrentConditions is hourly.CurrentConditions
+    assert compat.ForecastRequest is hourly.ForecastRequest
+    assert compat.HourlyForecast is hourly.HourlyForecast
+    assert compat.WeatherRequest is hourly.WeatherRequest
+    assert compat.WeatherResponse is hourly.WeatherResponse
+    assert compat.Coordinates is shared.Coordinates
+    assert compat.LocationInfo is shared.LocationInfo
+    assert compat.Measurement is shared.Measurement
+    assert compat.WindData is shared.WindData
+    assert compat.LocationData is CanonicalLocationData
+    assert geocoding.GeocodingResponse.model_fields["coordinates"].annotation is shared.Coordinates

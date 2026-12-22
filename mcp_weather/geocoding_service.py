@@ -10,8 +10,10 @@ import logging
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from fastmcp.exceptions import ToolError
 from key_value.aio.protocols import AsyncKeyValue
+from pydantic import ValidationError
 
 from mcp_weather.location_data import LocationData
+from mcp_weather.shared.models import Coordinates
 
 logger = logging.getLogger(__name__)
 
@@ -423,8 +425,18 @@ class GeocodingService:
         cached = await self.cache.get(cache_key)
 
         if cached:
-            logger.info(f"Using cached coordinates for {location}")
-            return LocationData.from_dict(cached)
+            try:
+                cached_data = LocationData.from_dict(cached)
+                Coordinates(
+                    latitude=cached_data.latitude,
+                    longitude=cached_data.longitude,
+                )
+            except (KeyError, TypeError, ValueError, ValidationError) as e:
+                logger.warning(f"Ignoring malformed cached coordinates for {location}: {e}")
+                await self.cache.delete(cache_key)
+            else:
+                logger.info(f"Using cached coordinates for {location}")
+                return cached_data
 
         # Geocode the location
         logger.info(f"Cache miss, geocoding {location}")

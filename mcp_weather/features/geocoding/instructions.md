@@ -18,3 +18,6 @@ Returns:
         - country: Country where the location is situated
         - coordinates: Latitude and longitude
         - timezone: Timezone identifier for the location
+
+Raises:
+    ToolError: "Invalid location" when location is empty, whitespace-only, or over 100 characters; "Location not found" when no match is found; "Geocoding service unavailable" for provider failures

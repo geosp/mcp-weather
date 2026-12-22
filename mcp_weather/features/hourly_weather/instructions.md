@@ -53,7 +53,7 @@ Returns:
         - data_source: Attribution to Open-Meteo API
 
 Raises:
-    ToolError: "Invalid location" when location is empty, whitespace-only, or over 100 characters; "Location not found" or "Weather service unavailable" for provider failures
+    ToolError: "Invalid location" when location is empty, whitespace-only, or over 100 characters; "Location not found", "Geocoding service unavailable", or "Weather service unavailable" for provider failures
 
 Example Usage (in AI conversation):
     User: "What's the weather like in Tallahassee?"

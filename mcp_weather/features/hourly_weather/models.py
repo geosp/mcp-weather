@@ -22,6 +22,8 @@ class ForecastRequest(WeatherRequest):
 
     days: int = Field(default=1, ge=1, le=7, description="Number of forecast days (1-7)")
 
+    model_config = ConfigDict(json_schema_extra={"example": {"location": "Tallahassee", "days": 3}})
+
 
 # ============================================================================
 # Response Models - Components

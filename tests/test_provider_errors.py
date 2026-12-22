@@ -1,10 +1,12 @@
 import pytest
 from aiohttp import ClientError
 from fastmcp.exceptions import ToolError
+from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.null import NullStore
 
 from mcp_weather.config import WeatherAPIConfig
 from mcp_weather.geocoding_service import GeocodingService
+from mcp_weather.location_data import LocationData
 from mcp_weather.weather_service import WeatherService
 
 
@@ -117,3 +119,35 @@ async def test_geocoding_unexpected_error_propagates() -> None:
 
     with pytest.raises(RuntimeError, match="SECRET_RUNTIME"):
         await make_geocoding_service().geocode_location(session, "Nowhere")  # type: ignore[arg-type]
+
+
+async def test_malformed_cache_entry_is_evicted_and_regeocoded(monkeypatch) -> None:
+    store = MemoryStore()
+    service = GeocodingService("https://example.invalid/search", store)
+    await store.put(
+        "paris",
+        {
+            "latitude": None,
+            "longitude": 2.0,
+            "name": "Paris",
+            "country": "France",
+            "timezone": "Europe/Paris",
+        },
+    )
+
+    async def fake_geocode(session: object, location: str) -> LocationData:
+        return LocationData(
+            latitude=48.85,
+            longitude=2.35,
+            name="Paris",
+            country="France",
+            timezone="Europe/Paris",
+        )
+
+    monkeypatch.setattr(service, "geocode_location", fake_geocode)
+    result = await service.get_location_coordinates(FakeSession(), "Paris")  # type: ignore[arg-type]
+
+    assert result.latitude == 48.85
+    cached = await store.get("paris")
+    assert cached is not None
+    assert cached["latitude"] == 48.85
