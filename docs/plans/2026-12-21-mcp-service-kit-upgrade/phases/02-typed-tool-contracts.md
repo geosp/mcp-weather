@@ -40,7 +40,7 @@ and every failure path carries the right kit error code with fixed safe text.
 
 ### 2. Error mapping and tests
 
-- [ ] 2.3 In both handlers validate through the request model, catch `pydantic.ValidationError`
+- [x] 2.3 In both handlers validate through the request model, catch `pydantic.ValidationError`
   (replacing/ordering the old `except ValueError` branch), and raise `ToolError("Invalid location")`
   with `from None`. In `weather_service.py` and `geocoding_service.py`, map every handled provider
   failure (`ClientError`, non-200, geocoder miss) to `ToolError` with `"Weather service unavailable"`,
@@ -48,7 +48,7 @@ and every failure path carries the right kit error code with fixed safe text.
   exceptions propagate for kit `internal_error`; keep diagnostics in logs (R6, D4). Verify: focused
   tests call both tools with invalid input and failing upstream paths and assert codes/messages.
 
-- [ ] 2.4 Add `pytest-asyncio` to `[dependency-groups].dev` and `asyncio_mode = "auto"` to pytest
+- [x] 2.4 Add `pytest-asyncio` to `[dependency-groups].dev` and `asyncio_mode = "auto"` to pytest
   options; relock with `uvx --from uv==0.13.5 uv lock`. Add `tests/test_contract.py` building apps
   with `WeatherMCPServer.create_mcp_app()` (not a bare FastMCP server) and monkeypatched service
   methods for eager listing, dynamic discovery via `search_tools`/`call_tool`, typed outputSchema
@@ -58,7 +58,7 @@ and every failure path carries the right kit error code with fixed safe text.
   `internal_error` with generic bounded text (R5, R6, R7, D6). Verify:
   `uvx --from uv==0.13.5 uv lock --check` and `uv run pytest tests/test_contract.py`.
 
-- [ ] 2.5 Add `tests/test_provider_errors.py` using a fake aiohttp session/response for both
+- [x] 2.5 Add `tests/test_provider_errors.py` using a fake aiohttp session/response for both
   services: non-200 with an upstream body, `ClientError`, and an unexpected exception; assert
   `ToolError.__cause__ is None`, the exact fixed safe messages, no raw location/upstream text, and
   that unexpected exceptions propagate to the kit as `internal_error` (R6, D4, D6). Verify:

@@ -206,7 +206,7 @@ class WeatherService:
                     logger.error(
                         f"Weather API error: HTTP {resp.status}", extra={"response": text[:200]}
                     )
-                    raise ToolError(f"Weather fetch failed: {text[:100]}")
+                    raise ToolError("Weather service unavailable")
 
                 data = await resp.json()
                 logger.debug(f"Fetched weather data for ({latitude}, {longitude})")
@@ -216,10 +216,10 @@ class WeatherService:
             raise
         except ClientError as e:
             logger.error(f"Weather API network error: {e}")
-            raise ToolError("Weather service unavailable") from e
+            raise ToolError("Weather service unavailable") from None
         except Exception as e:
             logger.error(f"Weather API unexpected error: {e}")
-            raise ToolError("Weather service error") from e
+            raise
 
     def _build_current_conditions(self, current_data: dict[str, Any]) -> CurrentConditions:
         """
