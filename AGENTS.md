@@ -6,7 +6,7 @@ Shared instructions for every coding agent working in this repository. Claude Co
 
 Weather forecast MCP server using Open-Meteo, built on mcp-service-kit
 
-**Status:** repository setup is done; the first implementation plan is next. Update this line whenever a plan closes.
+**Status:** repository setup is done; the mcp-service-kit v0.4.1 upgrade plan in `docs/plans/2026-12-21-mcp-service-kit-upgrade/` is closing. Update this line whenever a plan closes.
 
 ## Read this first
 

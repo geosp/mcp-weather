@@ -52,7 +52,7 @@ contract, and the project is ready for the owner's v0.4.0 release.
 
 ### 3. Verification
 
-- [ ] 3.5 Run the documented checks from `AGENTS.md` in a clean checkout and record a manual HTTP
+- [x] 3.5 Run the documented checks from `AGENTS.md` in a clean checkout and record a manual HTTP
   smoke check in `docs/demos/2026-12-21-mcp-service-kit-upgrade/README.md` covering
   the auth-refusal command, startup with `--no-auth` at `/mcp`, one successful client call, and one
   structured error; update the `AGENTS.md` project status line (R7, R8). Verify: checks pass and the
