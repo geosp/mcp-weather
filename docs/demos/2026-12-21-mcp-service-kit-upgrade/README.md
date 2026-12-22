@@ -2,7 +2,7 @@
 
 - **Result:** pass
 - **Machine:** AMD Ryzen 9 8945HS with Radeon 780M Graphics, 16 logical CPUs; Linux x86_64 (Fedora kernel 7.3.9-300.fc45); no discrete GPU used.
-- **Versions:** commit `b69d110`; Python 3.13.9; uv 0.9.4; mcp-service-kit 0.4.1; FastMCP 4.1.3; mcp-weather 0.4.0.
+- **Versions:** commit `b69d110`; Python 3.13.9; uv 0.9.4 (runtime) and uv 0.13.5 (lock check); mcp-service-kit 0.4.1; FastMCP 4.1.3; mcp-weather 0.4.0.
 - **Who ran it:** Kilo agent, delegated by the owner.
 
 ## Commands

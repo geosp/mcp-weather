@@ -8,6 +8,7 @@ An MCP server providing weather data via the Open-Meteo API, built on
 - FastMCP integration for AI tool access
 - Tools: `get_hourly_weather(location)` and `geocode_location(location)`
 - Caching of geocoding results (in memory by default; Redis optional)
+- Typed structured weather output with kit structured error codes (`invalid_arguments`, `tool_error`, `internal_error`)
 - Free Open-Meteo API (no API key required)
 - Support for stdio and HTTP transports
 

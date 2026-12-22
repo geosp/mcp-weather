@@ -5,6 +5,10 @@ from typing import Any
 import pytest
 
 
+class OutboundHttpBlockedError(BaseException):
+    """Raised when test code attempts an outbound HTTP request."""
+
+
 class BlockedClientSession:
     """Stand-in for aiohttp.ClientSession that blocks outbound requests."""
 
@@ -18,13 +22,13 @@ class BlockedClientSession:
         return False
 
     def get(self, *args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("blocked outbound HTTP request in tests")
+        raise OutboundHttpBlockedError("blocked outbound HTTP request in tests")
 
     def post(self, *args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("blocked outbound HTTP request in tests")
+        raise OutboundHttpBlockedError("blocked outbound HTTP request in tests")
 
     async def _request(self, *args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("blocked outbound HTTP request in tests")
+        raise OutboundHttpBlockedError("blocked outbound HTTP request in tests")
 
 
 @pytest.fixture(autouse=True)

@@ -39,9 +39,9 @@ All settings come from environment variables. A `.env` file in the working direc
 automatically:
 
 ```bash
-# Server (HTTP transport)
-MCP_HOST=0.0.0.0
-MCP_PORT=3000
+# Server (HTTP transport); Compose uses MCP_PORT as host port (default 3001)
+# MCP_HOST=0.0.0.0
+# MCP_PORT=3000
 
 # Optional: cache geocoding results in Redis instead of in memory
 # (needs the [redis] extra)

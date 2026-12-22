@@ -86,3 +86,34 @@ async def test_geocoding_cache_hit_and_miss(
     assert first.latitude == 48.85
     assert second.name == "Paris"
     assert len(calls) == expected_calls
+
+
+async def test_memory_cache_respects_configured_max_entries() -> None:
+    config = AppConfig(cache=CacheConfig(backend="memory", max_entries=1))
+    cache = WeatherMCPService(config)._create_cache()
+
+    await cache.put("a", {"name": "A"})
+    await cache.put("b", {"name": "B"})
+
+    assert await cache.get("a") is None
+    assert await cache.get("b") == {"name": "B"}
+
+
+async def test_legacy_cache_dict_is_read_as_cache_hit(monkeypatch) -> None:
+    store = MemoryStore()
+    await store.put(
+        "paris",
+        {"latitude": 48.85, "longitude": 2.35, "name": "Paris"},
+    )
+    service = GeocodingService("https://example.invalid/search", store)
+
+    async def fail_if_called(session: object, location: str) -> LocationData:
+        raise AssertionError("cache hit should not call the geocoder")
+
+    monkeypatch.setattr(service, "geocode_location", fail_if_called)
+
+    result = await service.get_location_coordinates(object(), "Paris")  # type: ignore[arg-type]
+
+    assert result.name == "Paris"
+    assert result.latitude == 48.85
+    assert result.cached_at is not None

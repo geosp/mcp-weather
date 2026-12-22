@@ -67,7 +67,7 @@ Example Usage (in AI conversation):
 
 Notes:
     - Location names are case-insensitive
-    - Coordinates are cached for 30 days to reduce API calls
+    - Coordinates are cached to reduce API calls (Redis applies MCP_REDIS_TTL; memory caps by entries)
     - Weather data updates every ~15 minutes from Open-Meteo
     - All temperatures in Celsius, wind in km/h
     - Times are in the location's local timezone

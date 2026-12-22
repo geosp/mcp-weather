@@ -1,0 +1,53 @@
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+LAUNCH_DOCS = [
+    "README.md",
+    "QUICKSTART.md",
+    "examples/README.md",
+    "examples/kubernetes/README.md",
+    "examples/kubernetes/manifests/README.md",
+    "examples/kubernetes/manifests/mcp-dynamic/README.md",
+    "mcp_weather/features/hourly_weather/instructions.md",
+    "mcp_weather/features/geocoding/instructions.md",
+]
+
+
+def test_launch_docs_have_no_stale_patterns() -> None:
+    for relative in LAUNCH_DOCS:
+        text = (ROOT / relative).read_text()
+        assert "/mcp/" not in text, relative
+        assert "Dictionary" not in text, relative
+        assert re.search(r"\bMIT\b", text) is None, relative
+
+
+def test_quickstart_license_is_unlicense() -> None:
+    text = (ROOT / "QUICKSTART.md").read_text()
+    assert "## License" in text
+    assert "Unlicense" in text
+
+
+def test_readme_documents_upgraded_interface() -> None:
+    text = (ROOT / "README.md").read_text()
+    for term in [
+        "/mcp",
+        "--no-auth",
+        "MCP_AUTH_ENABLED",
+        "MCP_TOOL_DISCOVERY",
+        "--tool-discovery",
+        "structuredContent",
+        "invalid_arguments",
+        "tool_error",
+        "internal_error",
+    ]:
+        assert term in text, term
+
+
+def test_client_script_uses_structured_content_and_mcp_default() -> None:
+    text = (ROOT / "tools/test_weather_mcp_client.py").read_text()
+    assert "structured_content" in text
+    assert "is_error" in text
+    assert 'http://localhost:3000/mcp"' in text
+    assert "/mcp/" not in text
