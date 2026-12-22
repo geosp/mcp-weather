@@ -61,6 +61,18 @@ def _default_redis_config() -> RedisCacheConfig:
     return config
 
 
+class WeatherServerConfig(BaseServerConfig):
+    """Server configuration with eager tool discovery as the default."""
+
+    tool_discovery: Literal["dynamic", "eager"] = Field(
+        default="eager",
+        description=(
+            "How the tool catalog is advertised: 'eager' lists every tool directly, "
+            "'dynamic' shows only the search and dispatch tools"
+        ),
+    )
+
+
 class AppConfig(BaseModel):
     """
     Complete application configuration
@@ -69,7 +81,7 @@ class AppConfig(BaseModel):
     section is passed to the server; the rest go to the service.
     """
 
-    server: BaseServerConfig = Field(default_factory=BaseServerConfig)
+    server: WeatherServerConfig = Field(default_factory=WeatherServerConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
     redis_cache: RedisCacheConfig = Field(default_factory=_default_redis_config)
     weather_api: WeatherAPIConfig = Field(default_factory=WeatherAPIConfig)

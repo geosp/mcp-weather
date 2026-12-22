@@ -4,8 +4,13 @@ Decisions about constraints, interfaces, tooling and process that are not record
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-22 | Provider timeouts (`TimeoutError`, including aiohttp timeout subclasses) map to fixed service-unavailable `ToolError`s alongside `ClientError`; malformed provider payloads remain unexpected `internal_error`; `LocationData` validates complete records through `LocationInfo` before cache reads/writes | Keeps R6 timeout classification on `tool_error`, preserves the existing malformed-data taxonomy, and prevents malformed cache poisoning while reusing the shared model |
 | 2026-12-21 | Reviews follow the `small` profile in `docs/reviews/README.md` | Sized to the project; change it here and in that file if the project grows |
 | 2026-12-21 | The project is licensed Unlicense | Owner's choice at setup. Revisit before inviting contributions or publishing a package. |
 | 2026-12-21 | Setup commits use the repository's existing Git configuration | Adoption doesn't change who commits or how |
 | 2026-12-21 | Agent harnesses: Claude Code, Codex CLI, GitHub Copilot (`ENABLED_HARNESSES` in `.agents/sync_agents.py`) | Owner's choice. Adding a harness is a one-line change plus the tooling table in `AGENTS.md`. |
 | 2026-12-21 | The Claude Code deny list (`.claude/settings.json`) arrived in the first pull request of the adoption, before any other agent tooling | Guardrails exist before any agent works in the repository |
+| 2026-12-21 | `LocationData` lives in `mcp_weather/location_data.py` and is re-exported from `mcp_weather/models.py` | Avoids import cycles while preserving existing imports |
+| 2026-12-21 | Provider failure branches map to fixed service-unavailable `ToolError` messages with `from None`; handlers catch `pydantic.ValidationError` only around request construction | Keeps kit error classification deterministic and avoids leaking upstream text |
+| 2026-12-21 | Contract tests run through `WeatherMCPServer.create_mcp_app()` and an autouse guard blocks outbound HTTP with a `BaseException` sentinel | Exercises kit middleware and keeps the suite offline deterministic |
+| 2026-12-21 | Release examples use v0.4.0; pre-v0.4.0 tags are not paired with the new no-auth launch paths | Old tags predate kit v0.4.1; the owner tags v0.4.0 after merge |

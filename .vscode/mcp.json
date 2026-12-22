@@ -6,10 +6,10 @@
 			"command": "uv",
 			"args": ["run", "mcp-weather"]
 		},
-		// HTTP server started with: uv run mcp-weather --mode http
+		// HTTP server started with: uv run mcp-weather --mode http --no-auth
 		"weather-http": {
 			"type": "http",
-			"url": "http://localhost:3000/mcp/"
+			"url": "http://localhost:3000/mcp"
 		}
 	},
 	"inputs": []

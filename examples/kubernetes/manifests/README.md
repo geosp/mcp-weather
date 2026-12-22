@@ -7,7 +7,7 @@ Direct kubectl deployment of the Weather MCP Server without Ansible.
 ### MCP Dynamic (`mcp-dynamic/`)
 - **Purpose:** MCP tool integration (VS Code, GitHub Copilot)
 - **Backend Type:** Dynamic MCP with label selectors
-- **Protocol:** StreamableHTTP (`mcp-weather --mode http`)
+- **Protocol:** StreamableHTTP (`mcp-weather --mode http --no-auth`)
 - **Recognition:** Shows as "MCP Service" in K-Gateway UI
 - **Client:** VS Code MCP extension, MCP tools
 
@@ -49,7 +49,7 @@ By default the geocoding cache is in memory, per pod. To share it in Redis inste
 extra and select the backend in `mcp-dynamic/02-deployment.yaml`:
 
 ```yaml
-args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", ...]
+args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", "--no-auth", ...]
 env:
   - name: WEATHER_CACHE_BACKEND
     value: "redis"
@@ -59,8 +59,8 @@ env:
 
 ### 3. Update Container Image / Version (Optional)
 
-The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http`.
-Pin a git reference (e.g. `git+https://github.com/geosp/mcp-weather@v0.3.0`) and/or an image tag
+The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http --no-auth`.
+Pin a git reference (e.g. `git+https://github.com/geosp/mcp-weather@v0.4.0`) and/or an image tag
 instead of `master`.
 
 ### 4. Adjust Resources (Optional)
@@ -86,7 +86,7 @@ kubectl get backend weather-mcp-dynamic-backend -n ai-services -o yaml
 
 # Test the MCP endpoint directly
 kubectl port-forward -n ai-services svc/weather-mcp-dynamic 8000:80
-./test-mcp.sh --url http://localhost:8000/mcp/
+./test-mcp.sh --url http://localhost:8000/mcp
 ```
 
 ## Limitations vs Ansible Deployment

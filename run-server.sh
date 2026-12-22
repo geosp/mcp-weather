@@ -6,4 +6,4 @@
 set -e
 
 echo "🚀 Starting Weather MCP Server (HTTP transport)..."
-uv run mcp-weather --mode http "$@"
+uv run mcp-weather --mode http --no-auth "$@"

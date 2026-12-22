@@ -6,7 +6,7 @@ models and tool implementation.
 
 Run it with:
     mcp-weather --mode stdio
-    mcp-weather --mode http --port 3000
+    mcp-weather --mode http --port 3000 --no-auth
 """
 
 import logging
