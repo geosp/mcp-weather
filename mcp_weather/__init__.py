@@ -34,16 +34,13 @@ __all__ = [
     "main",
     "WeatherMCPService",
     "WeatherMCPServer",
-
     # Configuration
     "AppConfig",
     "WeatherAPIConfig",
-
     # Core services
     "WeatherService",
     "LocationData",
-
     # Metadata
     "__version__",
-    "__author__"
+    "__author__",
 ]

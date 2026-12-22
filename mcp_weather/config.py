@@ -7,10 +7,9 @@ settings. Each section reads its own environment variables when instantiated.
 
 from typing import Literal
 
+from mcp_service_kit import BaseServerConfig, RedisCacheConfig
 from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-from mcp_service_kit import BaseServerConfig, RedisCacheConfig
 
 
 class CacheConfig(BaseSettings):
@@ -19,16 +18,17 @@ class CacheConfig(BaseSettings):
 
     Environment variables: WEATHER_CACHE_BACKEND, WEATHER_CACHE_MAX_ENTRIES
     """
+
     model_config = SettingsConfigDict(env_prefix="WEATHER_CACHE_", extra="ignore")
 
     backend: Literal["memory", "redis", "none"] = Field(
         default="memory",
-        description="'memory' (in-process), 'redis' (needs the [redis] extra and MCP_REDIS_*), or 'none'"
+        description=(
+            "'memory' (in-process), 'redis' (needs the [redis] extra and MCP_REDIS_*), or 'none'"
+        ),
     )
     max_entries: int = Field(
-        default=1000,
-        ge=1,
-        description="Maximum locations kept by the memory backend"
+        default=1000, ge=1, description="Maximum locations kept by the memory backend"
     )
 
 
@@ -39,16 +39,17 @@ class WeatherAPIConfig(BaseSettings):
     URLs for geocoding and weather data endpoints. No API key required for
     Open-Meteo. Environment variables: WEATHER_GEOCODING_URL, WEATHER_API_URL
     """
+
     model_config = SettingsConfigDict(env_prefix="WEATHER_", extra="ignore")
 
     geocoding_url: str = Field(
         default="https://geocoding-api.open-meteo.com/v1/search",
-        description="Open-Meteo Geocoding API endpoint"
+        description="Open-Meteo Geocoding API endpoint",
     )
     weather_url: str = Field(
         default="https://api.open-meteo.com/v1/forecast",
         validation_alias=AliasChoices("WEATHER_API_URL", "weather_url"),
-        description="Open-Meteo Weather API endpoint"
+        description="Open-Meteo Weather API endpoint",
     )
 
 
@@ -67,6 +68,7 @@ class AppConfig(BaseModel):
     Aggregates all configuration sections into a single object. The server
     section is passed to the server; the rest go to the service.
     """
+
     server: BaseServerConfig = Field(default_factory=BaseServerConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
     redis_cache: RedisCacheConfig = Field(default_factory=_default_redis_config)

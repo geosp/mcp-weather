@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 # Weather Service Implementation
 # ============================================================================
 
+
 class WeatherMCPService(BaseService):
     """
     Weather service implementation for MCP
@@ -46,8 +47,8 @@ class WeatherMCPService(BaseService):
             config: Application configuration
         """
         self.config = config
-        self.weather_service = None
-        self.geocoding_service = None
+        self.weather_service: WeatherService | None = None
+        self.geocoding_service: GeocodingService | None = None
 
     def initialize(self) -> None:
         """Initialize the weather service and its dependencies"""
@@ -56,7 +57,9 @@ class WeatherMCPService(BaseService):
         self.geocoding_service = GeocodingService(self.config.weather_api.geocoding_url, cache)
         self.weather_service = WeatherService(self.config.weather_api, cache)
 
-        logger.info(f"WeatherMCPService initialized with {self.config.cache.backend} geocoding cache")
+        logger.info(
+            f"WeatherMCPService initialized with {self.config.cache.backend} geocoding cache"
+        )
 
     def _create_cache(self) -> AsyncKeyValue:
         """Create the geocoding cache for the configured backend"""
@@ -100,6 +103,7 @@ class WeatherMCPService(BaseService):
 # ============================================================================
 # Weather MCP Server Implementation
 # ============================================================================
+
 
 class WeatherMCPServer(BaseMCPServer):
     """
@@ -147,11 +151,7 @@ main = create_main_with_modes(
 )
 
 
-__all__ = [
-    "main",
-    "WeatherMCPService",
-    "WeatherMCPServer"
-]
+__all__ = ["main", "WeatherMCPService", "WeatherMCPServer"]
 
 
 if __name__ == "__main__":
