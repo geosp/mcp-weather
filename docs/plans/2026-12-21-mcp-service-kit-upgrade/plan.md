@@ -177,9 +177,10 @@ duplicates (mypy mismatch). Details: notes.md#d3
 
 Handlers validate request models and catch `pydantic.ValidationError` (not FastMCP's
 `ValidationError`), then raise `ToolError` with fixed messages and `from None` (`__cause__` is
-`None`). Provider services raise `ToolError` with fixed messages and `from None` for `ClientError`,
-non-200 responses, and not-found results, while unexpected exceptions propagate to kit
-normalization for `internal_error`. FastMCP signature validation produces `invalid_arguments`.
+`None`). Provider services raise `ToolError` with fixed messages and `from None` for `ClientError`
+and timeout failures (`TimeoutError`, including aiohttp timeout subclasses), non-200 responses, and
+not-found results, while unexpected exceptions (including malformed provider records) propagate to
+kit normalization for `internal_error`. FastMCP signature validation produces `invalid_arguments`.
 Fixed messages: `"Invalid location"`, `"Location not found"`, `"Geocoding service unavailable"`,
 `"Weather service unavailable"`; every provider failure branch uses its service-unavailable
 message. Rejected: dict outputs (no validation) and `raise ... from` causes (kit maps them to
@@ -244,11 +245,11 @@ compose with `MCP_WEATHER_VERSION` unset runs the checkout, and the Kubernetes m
 `uvx --from git+https://github.com/geosp/mcp-weather` from the default branch (their image tag is
 the runner image `ghcr.io/geosp/mcp-weather:master`). Do not set `MCP_WEATHER_VERSION` to a
 pre-v0.4.0 tag. Once PR #4 merges, the owner tags `v0.4.0` and lets the existing Docker workflow
-publish; update release examples/comments in docs to `v0.4.0` (compose/README only; the
-Kubernetes manifests stay on the default branch) and pin deployment image/tag references if an
-operator chooses to. No cache migration is required: the geocoding cache dict shape is unchanged
-and no response-caching middleware is added. Rollback: revert PR #4's merge commit with a PR
-behind `ci-ok`, and redeploy the previous `MCP_WEATHER_VERSION`/image/tag references an operator
+publish. PR #4 already updates release examples/comments in docs to `v0.4.0` (compose/README only;
+the Kubernetes manifests stay on the default branch); operators pin deployment image/tag
+references if they choose to. No cache migration is required: the geocoding cache dict shape is
+unchanged and no response-caching middleware is added. Rollback: revert PR #4's merge commit with a
+PR behind `ci-ok`, and redeploy the previous `MCP_WEATHER_VERSION`/image/tag references an operator
 had set.
 
 ## Open questions
@@ -282,4 +283,4 @@ had set.
 
 ## Decision log
 
-<!-- One dated line per change made after approval. -->
+- 2026-12-22 — External review correction: validate complete `LocationData` records before cache reads/writes, classify provider `TimeoutError` with `ClientError` as fixed `tool_error` service-unavailable, consolidate redundant contract tests, and align rollout with delivery through PR #4.

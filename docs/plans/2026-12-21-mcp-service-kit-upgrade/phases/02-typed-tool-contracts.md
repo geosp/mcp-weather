@@ -43,10 +43,12 @@ and every failure path carries the right kit error code with fixed safe text.
 - [x] 2.3 In both handlers validate through the request model, catch `pydantic.ValidationError`
   (replacing/ordering the old `except ValueError` branch), and raise `ToolError("Invalid location")`
   with `from None`. In `weather_service.py` and `geocoding_service.py`, map every handled provider
-  failure (`ClientError`, non-200, geocoder miss) to `ToolError` with `"Weather service unavailable"`,
-  `"Geocoding service unavailable"`, or `"Location not found"` and `from None`; let unexpected
-  exceptions propagate for kit `internal_error`; keep diagnostics in logs (R6, D4). Verify: focused
-  tests call both tools with invalid input and failing upstream paths and assert codes/messages.
+  failure (`ClientError`, timeout failures including `TimeoutError`, non-200, geocoder miss) to
+  `ToolError` with `"Weather service unavailable"`, `"Geocoding service unavailable"`, or
+  `"Location not found"` and `from None`; let unexpected exceptions (including malformed provider
+  records) propagate for kit `internal_error`; keep diagnostics in logs (R6, D4). Verify: focused
+  tests call both tools with invalid input and failing upstream paths, including timeouts, and assert
+  codes/messages.
 
 - [x] 2.4 Add `pytest-asyncio` to `[dependency-groups].dev` and `asyncio_mode = "auto"` to pytest
   options; relock with `uvx --from uv==0.13.5 uv lock`. Add `tests/test_contract.py` building apps
@@ -59,9 +61,10 @@ and every failure path carries the right kit error code with fixed safe text.
   `uvx --from uv==0.13.5 uv lock --check` and `uv run pytest tests/test_contract.py`.
 
 - [x] 2.5 Add `tests/test_provider_errors.py` using a fake aiohttp session/response for both
-  services: non-200 with an upstream body, `ClientError`, and an unexpected exception; assert
-  `ToolError.__cause__ is None`, the exact fixed safe messages, no raw location/upstream text, and
-  that unexpected exceptions propagate to the kit as `internal_error` (R6, D4, D6). Verify:
+  services: non-200 with an upstream body, `ClientError`/`TimeoutError`, and an unexpected exception;
+  assert `ToolError.__cause__ is None`, the exact fixed safe messages, no raw location/upstream
+  text, and that unexpected exceptions propagate to the kit as `internal_error` (R6, D4, D6).
+  Test malformed cached records and malformed fresh provider results as well. Verify:
   `uv run pytest tests/test_provider_errors.py`.
 
 ## Rollout

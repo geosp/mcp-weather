@@ -4,6 +4,7 @@ Decisions about constraints, interfaces, tooling and process that are not record
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-22 | Provider timeouts (`TimeoutError`, including aiohttp timeout subclasses) map to fixed service-unavailable `ToolError`s alongside `ClientError`; `LocationData` validates complete records through `LocationInfo` before cache reads/writes | External review F1/F2: keeps R6 timeout classification on `tool_error` and prevents malformed cache poisoning while reusing the shared model |
 | 2026-12-21 | Reviews follow the `small` profile in `docs/reviews/README.md` | Sized to the project; change it here and in that file if the project grows |
 | 2026-12-21 | The project is licensed Unlicense | Owner's choice at setup. Revisit before inviting contributions or publishing a package. |
 | 2026-12-21 | Setup commits use the repository's existing Git configuration | Adoption doesn't change who commits or how |

@@ -85,10 +85,11 @@ and must start doing so). Handlers catch `pydantic.ValidationError` (not FastMCP
 replaced/ordered so request validation is caught and re-raised as `ToolError("Invalid location")`
 with `from None`. Provider services raise `ToolError` with fixed messages: `"Location not found"`,
 `"Geocoding service unavailable"`, `"Weather service unavailable"`, all with `from None`; every
-provider failure branch uses its service-unavailable message for `ClientError`, non-200 responses,
-and other handled failures (current code interpolates location or upstream body text and uses
-`"Weather service error"`/`"Geocoding service error"`). Unexpected non-`ClientError` exceptions
-propagate to kit normalization rather than being converted. Tools return `WeatherResponse` and
+provider failure branch uses its service-unavailable message for `ClientError`, timeout failures
+(`TimeoutError`, including aiohttp timeout subclasses), non-200 responses, and other handled
+failures (current code interpolates location or upstream body text and uses `"Weather service
+error"`/`"Geocoding service error"`). Unexpected exceptions, including malformed provider records,
+propagate to kit normalization for `internal_error` rather than being converted. Tools return `WeatherResponse` and
 `GeocodingResponse` directly, not dicts; `geocode_location` maps `LocationData` into
 `GeocodingResponse`.
 
@@ -126,10 +127,10 @@ Tool contract and provider tests:
 - Monkeypatch `WeatherService.get_weather` / `GeocodingService.get_location_coordinates` for wire
   contract tests (eager/dynamic listing, typed outputs, wire error codes).
 - Provider-level tests use a fake aiohttp session/response on both services for (a) a non-200
-  response carrying an upstream body, (b) `ClientError`, and (c) an unexpected exception; assert
-  `ToolError.__cause__ is None`, exact fixed safe messages, no raw location/upstream text, and that
-  unexpected exceptions propagate (wire `internal_error`). Do not mock service methods to raise
-  `ToolError` for these provider checks.
+  response carrying an upstream body, (b) `ClientError` and timeout failures (`TimeoutError`), and
+  (c) an unexpected exception; assert `ToolError.__cause__ is None`, exact fixed safe messages, no
+  raw location/upstream text, and that unexpected exceptions propagate (wire `internal_error`). Do
+  not mock service methods to raise `ToolError` for these provider checks.
 - For no outbound HTTP, patch the imported `ClientSession` names in `weather_service.py`,
   `geocoding_service.py`, and `features/geocoding/tool.py` so they block outbound request methods
   (`get`/`_request`) while allowing session construction/context entry (geocoding opens a session
@@ -138,5 +139,7 @@ Tool contract and provider tests:
 
 Cache tests use `WeatherMCPService._create_cache()` with `MemoryStore` and `NullStore` (and
 `WEATHER_CACHE_BACKEND=none`/`memory`), geocoding cache hit/miss with a monkeypatched geocoder, and
-`LocationData.to_dict()`/`from_dict()` round-trip plus a legacy dict missing `cached_at`. A small
-version test reads `importlib.metadata` for mcp-service-kit, FastMCP, and later mcp-weather.
+`LocationData.to_dict()`/`from_dict()` round-trip plus a legacy dict missing `cached_at`. Malformed
+cached records are evicted and re-geocoded (or evicted even if re-geocoding fails), and malformed
+fresh provider results are rejected before caching. A small version test reads
+`importlib.metadata` for mcp-service-kit, FastMCP, and later mcp-weather.
