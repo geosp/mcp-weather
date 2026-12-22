@@ -24,7 +24,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 
-async def test_weather_mcp(url: str, location: str = None, auth_token: str = None):
+async def run_weather_mcp_test(url: str, location: str = None, auth_token: str = None):
     """
     Test the Weather MCP Server
 
@@ -135,5 +135,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # Run the test
-    success = asyncio.run(test_weather_mcp(args.url, args.location, args.token))
+    success = asyncio.run(run_weather_mcp_test(args.url, args.location, args.token))
     sys.exit(0 if success else 1)
