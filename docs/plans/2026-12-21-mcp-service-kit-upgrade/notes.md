@@ -92,9 +92,11 @@ not dicts; `geocode_location` maps `LocationData` into `GeocodingResponse`.
 the error and exits 1. `BaseServerConfig(auth_enabled=True)` remains the default. The repository
 documents gateway/network protection and has no Authentik/identity code since `8547d51`.
 
-Current launch paths needing flags: `compose.yaml` command (host port 3001, container 3000);
+Current launch paths needing updates: `compose.yaml` command (host port 3001, container 3000);
 `run-server.sh`; args in `examples/kubernetes/manifests/mcp-dynamic/02-deployment.yaml` and
 `examples/kubernetes/weather-mcp-mcp.yml`; `.vscode/mcp.json` URL currently ends in `/mcp/`.
+They add `--no-auth` only; `MCP_TOOL_DISCOVERY` env gets an `eager` default in compose and the
+Kubernetes manifests so env/CLI overrides (`dynamic`) still work (no `--tool-discovery` CLI flag).
 Other docs with stale HTTP launch guidance include `setup-dev.sh`, `test-mcp.sh`, and the
 Kubernetes READMEs. `examples/kubernetes/weather-mcp-mcp.yml` also embeds a VS Code config that
 runs HTTP without `--no-auth` and points at a URL without `/mcp`.

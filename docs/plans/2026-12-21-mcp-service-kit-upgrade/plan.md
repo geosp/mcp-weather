@@ -14,13 +14,15 @@ adr_review: null
 
 ## Summary
 
-Move the weather MCP server from mcp-service-kit v0.1.0 to v0.4.1. The kit now refuses auth-less
-HTTP unless `--no-auth` or `MCP_AUTH_ENABLED=false` is set, defaults to dynamic tool discovery,
-validates typed tool outputs, and wraps failures in structured error codes. The server keeps its
-two tools, defaults to eager discovery, returns typed models with unchanged JSON field names, and
-passes explicit no-auth and `/mcp` through every HTTP path. Risks are a missed launch path, tests
-reaching Open-Meteo, an error under the wrong code, FastMCP version drift, and stale docs; tests
-and a recorded clean-checkout smoke check cover them. Issue #3 tracks the work.
+Move the weather MCP server from mcp-service-kit v0.1.0 to v0.4.1. The kit refuses auth-less HTTP
+unless `--no-auth` or `MCP_AUTH_ENABLED=false` is set, defaults to dynamic tool
+discovery, validates typed tool outputs, and wraps failures in structured error codes. The server
+keeps its two tools, defaults to eager discovery, returns typed models with unchanged JSON field
+names, and passes explicit no-auth and `/mcp` through every HTTP path. Risks are a missed launch
+path, tests reaching Open-Meteo, errors under the wrong code, FastMCP drift, and stale docs; tests
+and a recorded clean-checkout smoke check cover them. The release also bumps the project to 0.4.0,
+corrects `QUICKSTART.md` to the existing Unlicense, and updates docs and the client script. Issue #3
+tracks the work.
 
 ## Why
 
@@ -55,8 +57,27 @@ and caps FastMCP at `>=4.1.3,<4.3`.
   custom path.
 - **HTTP launch path**: `compose.yaml`, `run-server.sh`, the two Kubernetes deployment manifests,
   and `.vscode/mcp.json` (URL only).
+- **gateway protection**: the deployment assumption that HTTP is bound to loopback (compose
+  defaults to `127.0.0.1`) or behind the cluster gateway; the repository adds no auth provider.
+- **`ci-ok`**: the required GitHub check aggregating workflow jobs; the ruleset blocks merges until
+  it passes.
+- **`MCP_WEATHER_VERSION`**: compose selector for the code revision; unset runs the checkout, and
+  pre-v0.4.0 tags lack the new kit contract.
 - **cache paths**: `WeatherMCPService._create_cache()` backends configured by `WEATHER_CACHE_BACKEND`
-  (`memory` uses `MemoryStore`, `none` uses `NullStore`).
+  (`memory` uses `MemoryStore`, `none` uses `NullStore`); cache tests guard current serialization
+  while models consolidate.
+- **kit error normalization**: kit 0.4.1's outermost middleware turns uncaught handler exceptions
+  and framework errors into the structured error envelope; schema mismatches use
+  `output_validation_failed`.
+- **`ToolError`**: FastMCP exception that kit maps to `tool_error` when raised without a
+  `__cause__` (with `from None`); request-model validation and provider failures use it.
+- **`AppConfig` / `BaseServerConfig`**: `AppConfig` is the pydantic app config in
+  `mcp_weather/config.py`; its `server` field is a kit `BaseServerConfig` holding `transport`,
+  `auth_enabled`, and `tool_discovery`.
+- **model roles**: `LocationData` is the geocoding result/cache record; `WeatherResponse` is the
+  weather tool result; `GeocodingResponse` is the geocode tool result; `LocationRequest` is the
+  shared validated location base for `WeatherRequest` (weather) and `GeocodingRequest` (geocode);
+  component names mirror the JSON fields.
 - **launch docs**: `README.md`, `QUICKSTART.md`, feature `instructions.md` files,
   `tools/test_weather_mcp_client.py`, `test-mcp.sh`, `setup-dev.sh`, and Kubernetes READMEs.
 
@@ -85,10 +106,11 @@ An HTTP server with no auth provider starts only when authentication is explicit
 
 ### R4 · Every HTTP launch path targets no-auth and /mcp
 
-Each repository HTTP launch path carries the required transport flags and the `/mcp` endpoint.
-- **Given** `compose.yaml`, `run-server.sh`, and both Kubernetes deployment manifests, **when** inspected, **then** each command passes `--no-auth` and `--tool-discovery eager` (defaults before user args in `run-server.sh`).
-- **Given** those paths and `.vscode/mcp.json`, **when** URLs are inspected, **then** each client URL ends in `/mcp` with no trailing slash; compose documents its host port 3001, while local runs use 3000.
-- **Given** `compose.yaml`, `run-server.sh`, Kubernetes manifests, and `.vscode/mcp.json`, **when** the repository is searched for `/mcp/` in those paths, **then** no stale trailing-slash URL remains.
+Each repository HTTP launch path carries the required transport flags and `/mcp` endpoint.
+- **Given** `compose.yaml`, `run-server.sh`, and both Kubernetes deployment manifests, **when** inspected, **then** each passes `--no-auth` and does not pass `--tool-discovery` on the command line, so environment and CLI overrides remain effective.
+- **Given** `compose.yaml` and the Kubernetes deployment manifests, **when** inspected, **then** discovery is set through `MCP_TOOL_DISCOVERY` env with an `eager` default (operators switch to `dynamic` there).
+- **Given** those paths and `.vscode/mcp.json`, **when** URLs are inspected, **then** each client URL ends in `/mcp` with no trailing slash; compose documents host port 3001, local runs 3000.
+- **Given** `compose.yaml`, `run-server.sh`, Kubernetes manifests, and `.vscode/mcp.json`, **when** searched for `/mcp/` in those paths, **then** no stale trailing-slash URL remains, and compose keeps its loopback publish default.
 
 ### R5 · Typed tool outputs validate against their schemas
 
@@ -99,16 +121,19 @@ Both tools return typed models whose wire results pass output validation.
 
 ### R6 · Failures use structured codes and safe messages
 
-Failures carry kit structured codes and fixed safe messages.
-- **Given** a wire call missing `location` or passing a non-string, **when** the tool is called, **then** `isError` is true and `structuredContent.error.code` is `invalid_arguments` (FastMCP input validation).
-- **Given** a call to either tool with an empty, whitespace-only, or over-100-character location, **when** the request model is validated in the handler, **then** `isError` is true, `error.code` is `tool_error`, and the message is the fixed safe text with no raw input.
+Failures carry kit structured codes and fixed safe messages. FastMCP input validation emits
+`invalid_arguments`; request-model and provider failures use `ToolError`; uncaught exceptions rely
+on kit normalization and become `internal_error`.
+- **Given** a wire call missing `location` or passing a non-string, **when** the tool is called, **then** `isError` is true and `structuredContent.error.code == "invalid_arguments"` (FastMCP input validation).
+- **Given** a call to either tool with an empty, whitespace-only, or over-100-character location, **when** the request model is validated in the handler, **then** `isError` is true, `error.code` is `tool_error`, and the message is the fixed safe text `"Invalid location"` with no raw input.
 - **Given** a geocoder miss, **when** `geocode_location` is called, **then** `isError` is true, `error.code` is `tool_error`, and the message is `"Location not found"`.
-- **Given** an upstream Open-Meteo failure for either tool, **when** the tool is called, **then** `isError` is true, `error.code` is `tool_error`, and the message is a fixed safe text with no upstream response body.
+- **Given** an upstream Open-Meteo failure, **when** either tool is called, **then** `isError` is true, `error.code` is `tool_error`, and the message is `"Geocoding service unavailable"` or `"Weather service unavailable"` with no upstream response body.
 - **Given** an unexpected handler exception, **when** the wire call fails, **then** `isError` is true, `error.code` is `internal_error`, and the message is the kit's generic bounded text with no exception text or traceback.
 
 ### R7 · New behavior is covered by offline deterministic tests
 
-The suite runs offline and covers every guaranteed behavior and the manual smoke check.
+The suite runs offline and covers every guaranteed behavior, plus cache compatibility while models
+consolidate.
 - **Given** the test suite, **when** it runs with an outbound HTTP guard, **then** every test passes and no outbound connection is attempted.
 - **Given** the upgraded behavior, **when** the suite runs, **then** it covers package versions (R1), config defaults and CLI/env overrides (R2), HTTP auth refusal/no-auth/env disabling (R3), typed outputs and field names (R5), error codes (R6), and memory/none cache paths.
 - **Given** a clean checkout, **when** the phase 03 manual smoke check runs, **then** HTTP startup refuses without `--no-auth`, starts with `--no-auth` at `/mcp`, and the client script reaches it.
@@ -119,6 +144,7 @@ Launch docs, the test client, and license wording match the upgraded interface.
 - **Given** launch docs and example files, **when** inspected, **then** they document `/mcp`, `--no-auth`/`MCP_AUTH_ENABLED`, eager default and dynamic opt-in, typed output models, and structured errors.
 - **Given** `tools/test_weather_mcp_client.py` and `test-mcp.sh`, **when** inspected, **then** the client reads `structuredContent`, surfaces structured error codes, defaults to `http://localhost:3000/mcp`, and its help matches.
 - **Given** `QUICKSTART.md`, **when** the license section is read, **then** it states the existing Unlicense (a documentation correction; no license change).
+- **Given** launch docs and examples, **when** searched for trailing-slash `/mcp/` URLs or stale MIT/Dictionary return wording, **then** no stale match remains.
 
 ## Decisions
 
@@ -131,9 +157,11 @@ Details: notes.md#d1
 ### D2 · Default to eager discovery through a config subclass
 
 Add `WeatherServerConfig(BaseServerConfig)` with `tool_discovery: "eager"` default and use it for
-`AppConfig.server`, so env and CLI override it. Rejected: changing the kit (release-bound), flags
-only in launch paths (bare CLI stays dynamic), dynamic default (extra round trip; hides per-tool
-client policies). Details: notes.md#d2
+`AppConfig.server`, so env and CLI override it. Launch paths pass no `--tool-discovery` flag; they
+set `MCP_TOOL_DISCOVERY` env when a default is shown, leaving env/CLI overrides effective.
+Rejected: changing the kit (release-bound), flags only in launch paths (bare CLI stays dynamic and
+env override is lost), dynamic default (extra round trip; hides per-tool client policies).
+Details: notes.md#d2
 
 ### D3 · One canonical model set per feature with compatibility re-exports
 
@@ -147,25 +175,30 @@ duplicates (mypy mismatch). Details: notes.md#d3
 
 ### D4 · Return typed models and control error causes
 
-Handlers validate request models and raise `ToolError` with a fixed message and `from None`
-(`__cause__` is `None`); provider services raise `ToolError` from no cause while logging the
-diagnostic. FastMCP signature validation produces `invalid_arguments`; request-model and provider
-failures produce `tool_error`. Rejected: dict outputs (no validation) and `raise ... from` causes
-(kit maps them to `internal_error`). Details: notes.md#d4
+Handlers validate request models and raise `ToolError` with fixed messages and `from None`
+(`__cause__` is `None`); provider services do the same while logging the diagnostic. FastMCP
+signature validation produces `invalid_arguments`; request-model and provider failures produce
+`tool_error`; uncaught exceptions propagate to kit normalization, which produces `internal_error`
+with generic bounded text. Fixed messages: `"Invalid location"`, `"Location not found"`,
+`"Geocoding service unavailable"`, `"Weather service unavailable"`. Rejected: dict outputs (no
+validation) and `raise ... from` causes (kit maps them to `internal_error`). Details: notes.md#d4
 
 ### D5 · Keep HTTP auth-less behind the gateway
 
 The server defines no auth provider; every HTTP launch path passes `--no-auth` or sets
-`MCP_AUTH_ENABLED=false`, while `BaseServerConfig` keeps `auth_enabled=True` so a missing flag
-fails fast. Rejected: defaulting auth off (silently exposes HTTP) and adding JWT/Authentik (out
+`MCP_AUTH_ENABLED=false` in Kubernetes env, while `BaseServerConfig` keeps `auth_enabled=True` so a
+missing flag fails fast. Gateway protection is an operator assumption: compose keeps its
+`127.0.0.1` publish default, Kubernetes examples sit behind the cluster gateway, and the phase 03
+smoke check binds to localhost. Rejected: defaulting auth off (silently exposes HTTP) and adding JWT/Authentik (out
 of scope; gateway handles identity). Details: notes.md#d5
 
 ### D6 · Offline tool tests through the in-process FastMCP client
 
-Use the FastMCP in-process client with monkeypatched service methods and a guard that patches each
-module's imported `ClientSession` binding (plus a self-test); add `pytest-asyncio` to the dev
-dependency group and `asyncio_mode = "auto"`. Rejected: live Open-Meteo calls (flaky), external
-mock server (extra moving parts). Details: notes.md#d6
+Use the FastMCP in-process client with monkeypatched service methods and a guard that patches the
+imported `ClientSession` bindings in `weather_service.py`, `geocoding_service.py`, and
+`features/geocoding/tool.py` (plus a self-test proving the guard fires); add `pytest-asyncio` to
+the dev dependency group and `asyncio_mode = "auto"`. Rejected: live Open-Meteo calls (flaky),
+external mock server (extra moving parts). Details: notes.md#d6
 
 ### D7 · Bump version to 0.4.0 and correct the license statement
 
@@ -178,6 +211,8 @@ sync with the kit upgrade). The tag and publish stay owner-only.
 - Clients tolerate added `structuredContent` and rely only on existing JSON field names.
 - `mcp_weather.models` keeps importing every previously public model name; internal imports may
   point at the canonical shared/feature modules.
+- The gateway or network protects HTTP outside this repo: compose keeps loopback publishing and
+  Kubernetes examples stay behind the cluster gateway; the repo verifies neither deployment.
 - The in-process FastMCP client in the locked version can exercise eager and dynamic modes without
   opening a port.
 - Open-Meteo may be unreachable from the manual check; the record states so rather than treating it
@@ -185,27 +220,26 @@ sync with the kit upgrade). The tag and publish stay owner-only.
 
 ## Risks
 
-- A launch path misses `--no-auth` or eager flags → updated in phase 01; R3/R7 tests and the
-  recorded phase 03 smoke check cover refusal and startup.
+- A launch path misses `--no-auth` or the discovery env → updated in phase 01; R3/R4/R7 tests and
+  the recorded phase 03 smoke check cover refusal, env overrides, and startup.
 - Kit error classification turns `ToolError` with a cause into `internal_error` → R6 tests assert
   exact codes; D4 and notes d4 state the cause rule, including provider `from e` removal.
 - FastMCP drifts outside `>=4.1.3,<4.3` → R1 metadata test and clean-checkout `uv lock --check`.
 - A test reaches the network → monkeypatched services plus a guard patching imported bindings and
   a guard self-test.
-- Docs/examples keep stale `/mcp/`, MIT, or Dictionary wording → R8 and the expanded launch-docs
-  list are updated in phase 03 with stale-pattern checks.
+- Docs/examples keep stale `/mcp/`, MIT, or Dictionary wording → R4/R8 stale-pattern checks and
+  the expanded launch-docs list are updated in phase 03.
 
 ## Rollout & rollback
 
-Order: phase 01 → phase 02 → phase 03 PRs, each behind `ci-ok`. Phase 01 makes the HTTP launch
-paths pass `--tool-discovery eager`; pre-v0.4.0 tags/images (e.g. `MCP_WEATHER_VERSION=v0.3.0` or
-old Kubernetes image refs) cannot accept that flag, so keep `MCP_WEATHER_VERSION` unset or deploy
-only images carrying the phase 01+ code until the owner tags `v0.4.0`. After the last phase merges,
-the owner tags `v0.4.0` and lets the existing Docker workflow publish; update deployment image/tag
-references to v0.4.0 then. No cache migration: the geocoding cache dict shape is unchanged and no
-response-caching middleware is added. Rollback: revert the three phase merge commits together
-(including the new `--tool-discovery` arguments) and redeploy the previous
-`MCP_WEATHER_VERSION`/image references.
+Order: phase 01 → phase 02 → phase 03 PRs, each behind `ci-ok`. During the pre-tag window, compose
+with `MCP_WEATHER_VERSION` unset runs the checkout (kit v0.4.1 after phase 01), and the Kubernetes
+manifests run `uvx --from git+https://github.com/geosp/mcp-weather` from the default branch; do not
+set `MCP_WEATHER_VERSION` to a pre-v0.4.0 tag. After the last phase merges, the owner tags `v0.4.0`
+and lets the existing Docker workflow publish the image; update deployment image/tag references to
+`v0.4.0` then. No cache migration is required: the geocoding cache dict shape is unchanged and no
+response-caching middleware is added. Rollback: revert the three phase merge commits together and
+redeploy the previous `MCP_WEATHER_VERSION`/image references.
 
 ## Open questions
 
