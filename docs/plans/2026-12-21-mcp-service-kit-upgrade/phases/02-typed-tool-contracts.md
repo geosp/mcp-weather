@@ -1,9 +1,9 @@
 ---
 phase: 2
 title: Typed tool contracts and error envelopes
-status: approved
-branch: null
-base: null
+status: in-progress
+branch: feat/3-typed-tool-contracts
+base: e9d095d2564e6a5fc75a6d1f243952713dd48d72
 delivers: [R5, R6]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 impl_review: { status: none, rounds: 0, last: null }
