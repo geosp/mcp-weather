@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: Typed tool contracts and error envelopes
-status: impl-reviewed
+status: done
 branch: feat/3-typed-tool-contracts
 base: e9d095d2564e6a5fc75a6d1f243952713dd48d72
 delivers: [R5, R6]
