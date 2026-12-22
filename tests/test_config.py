@@ -1,3 +1,5 @@
+import os
+
 from mcp_service_kit.server import apply_cli_args_to_environment, create_standard_cli_parser
 
 from mcp_weather.config import AppConfig, WeatherServerConfig
@@ -21,6 +23,7 @@ def test_env_overrides_discovery_to_dynamic(monkeypatch) -> None:
 
 
 def test_cli_flag_overrides_discovery_to_dynamic(monkeypatch) -> None:
+    monkeypatch.setattr(os, "environ", os.environ.copy())
     monkeypatch.delenv("MCP_TOOL_DISCOVERY", raising=False)
     parser = create_standard_cli_parser("Test Weather MCP Server")
     args = parser.parse_args(["--tool-discovery", "dynamic"])

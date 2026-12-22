@@ -7,7 +7,7 @@ base: null
 delivers: [R5, R6]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 impl_review: { status: none, rounds: 0, last: null }
-approved: null
+approved: 2026-12-21
 ---
 
 # Phase 02 · Typed tool contracts and error envelopes

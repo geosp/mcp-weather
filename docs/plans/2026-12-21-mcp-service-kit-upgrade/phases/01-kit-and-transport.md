@@ -7,7 +7,7 @@ base: ed603bb6207b62ba0880bbcfdfc2851c6427f604
 delivers: [R1, R2, R3, R4]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 impl_review: { status: none, rounds: 0, last: null }
-approved: null
+approved: 2026-12-21
 ---
 
 # Phase 01 · Kit upgrade and transport settings

@@ -15,7 +15,9 @@ def test_fastmcp_within_kit_supported_range() -> None:
 
 
 def test_pyproject_pins_kit_v0_4_1_and_keeps_redis_extra() -> None:
-    pyproject = tomllib.loads(Path("pyproject.toml").read_text())
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
+    )
     deps = pyproject["project"]["dependencies"]
     redis = pyproject["project"]["optional-dependencies"]["redis"]
     assert "mcp-service-kit @ git+https://github.com/geosp/mcp-service-kit@v0.4.1" in deps

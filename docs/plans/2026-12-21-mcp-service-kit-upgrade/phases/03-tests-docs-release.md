@@ -7,7 +7,7 @@ base: null
 delivers: [R7, R8]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 impl_review: { status: none, rounds: 0, last: null }
-approved: null
+approved: 2026-12-21
 ---
 
 # Phase 03 · Tests, docs, and release readiness
