@@ -147,33 +147,33 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-04
 
 | ID | Sev | Lens | Finding | Resolution |
 | --- | --- | --- | --- | --- |
-| I1 | Major | fresh reader | Summary/Rollout say alerts make "two uncached requests" ignoring validation/geocoding zero-call and points-failure one-call paths | open |
-| I2 | Major | fresh, codebase, zoom | D1 boundary algorithm wrong: `ZoneInfo.utcoffset(now_utc)` uses wall fields; floor+3600 fails fractional-offset DST transitions (e.g. Australia/Lord_Howe); needs explicit local-hour boundary search and frozen tests | open |
-| I3 | Major | fresh, codebase, zoom | Output-size comparison non-reproducible: fixture must serve both v0.4.0 (`forecast_days=1` ISO) and new (`forecast_hours` unixtime) shapes from one dataset, and new clock must be pinned to fixture time | open |
-| I4 | Major | fresh, zoom | `InvalidPoint` acceptance rule lacks content-type/body/type/shape criteria | open |
-| I5 | Major | fresh | `requested_hours` type/meaning/applicability undefined and absent from requirements/tests | open |
-| I6 | Major | fresh, codebase, zoom | `current_age_seconds` reference instant/formula/sign/type/rounding undefined | open |
-| I7 | Major | fresh | No single authoritative output-schema inventory; D4 omits retrieved_at/current_age_seconds/offset/nullable changes and includes extra fields | open |
-| I8 | Major | fresh, codebase, zoom | Sort key lacks severity/urgency casefold components; unmatched string ordering ambiguous; `id_missing` unreachable when missing IDs malformed | open |
-| I9 | Major | fresh | Alert timezone source precedence conflicts between Terms (location IANA or points timeZone) and D3 (points timeZone) | open |
-| I10 | Major | fresh | R6/D2 overloaded readability of sort rule | open |
-| I11 | Minor | fresh | Summary coverage shape (`coverage.supported`), daily omits `current_source`, summary "provider" placement | open |
-| I12 | Minor | fresh, codebase | Terms missing definitions/details for UnitChoice/UnitSystem profiles, LocationData/LocationInfo, WindDirection fields, WeatherAPIConfig, outbound-guard bypass scenario, `is_day` encoding | open |
-| I13 | Minor | fresh, codebase, zoom | `docs/AGENTS` path wrong; instructions live in root `AGENTS.md` | open |
-| I14 | Minor | fresh, codebase, zoom | Phase 3.1 omits `county <- county` coverage mapping | open |
-| I15 | Minor | fresh, codebase, zoom | Geocoding instructions editing unassigned; `tests/test_docs.py` stale list omits module READMEs/compose and pytest-level assertions | open |
-| I16 | Minor | fresh, codebase, zoom | Existing tests that will fail (exact field sets, `_fetch_weather` callers, `_build_*` expectations) not identified in tasks | open |
-| I17 | Minor | fresh, codebase, zoom | Logging guarantee misses existing `{e}` exception interpolation; need safe fixed fields and sentinel-exception caplog test | open |
-| I18 | Minor | fresh, codebase, zoom | Cached IANA timezone validation incomplete; invalid zone string passes LocationInfo; need validation/auto fallback/test | open |
-| I19 | Minor | fresh, codebase, zoom | Phase 3.3 "request_id in success results only" ambiguous; all typed alert results including unavailable/unsupported carry it, error envelopes omit | open |
-| I20 | Minor | fresh, zoom | Kit-normalized error logs occur after service middleware scope resets; clarify failure-log correlation scope or add filter/test | open |
-| I21 | Minor | fresh | R2 lists humidity among converted fields; clarify percentage fields independent and per-field cm/m mapping | open |
-| I22 | Minor | fresh | R7 shared bounds wording omits 2 MiB cap/overall deadline parity | open |
-| I23 | Minor | fresh | R4 vs R8 disagree on future current-time age null condition | open |
-| I24 | Minor | fresh | R10 ≤4× budget lacks pass/fail/owner acceptance/evidence rule | open |
-| I25 | Minor | fresh | R1/R2/R7/R8/R9/R10/Rollout overloaded sentences | open |
-| I26 | Nit | fresh | D4 inventory omits cloud_cover/rain/showers/snowfall/offset fields already in notes; cross-reference or complete inventory | open |
-| I27 | Nit | fresh | Phase 1 timezone validation wording says only legacy auto vs D1 general validation | open |
-| I28 | Nit | fresh | Open questions says none while requested_hours/timezone precedence/InvalidPoint criteria unresolved | open |
-| I29 | Nit | codebase | Pin default `nws_user_agent` derivation to existing importlib.metadata/PackageNotFoundError fallback pattern | open |
-| I30 | Nit | fresh, zoom | Summary/Rollout request count and coverage-shape wording | open |
+| I1 | Major | fresh reader | Summary/Rollout say alerts make "two uncached requests" ignoring validation/geocoding zero-call and points-failure one-call paths | fixed: Summary, What changes, Rollout up to two requests |
+| I2 | Major | fresh, codebase, zoom | D1 boundary algorithm wrong: `ZoneInfo.utcoffset(now_utc)` uses wall fields; floor+3600 fails fractional-offset DST transitions (e.g. Australia/Lord_Howe); needs explicit local-hour boundary search and frozen tests | fixed: D1/notes D1 corrected boundary loop, phase 1 task 1.3 Lord_Howe/fractional DST tests |
+| I3 | Major | fresh, codebase, zoom | Output-size comparison non-reproducible: fixture must serve both v0.4.0 (`forecast_days=1` ISO) and new (`forecast_hours` unixtime) shapes from one dataset, and new clock must be pinned to fixture time | fixed: R10/notes D9/phase 4 task 4.3 fixture dataset transform, pinned clock, 12-entry assertion |
+| I4 | Major | fresh, zoom | `InvalidPoint` acceptance rule lacks content-type/body/type/shape criteria | fixed: Terms/R7/D2/notes D2/D7 exact InvalidPoint criteria, phase 3 task 3.2 |
+| I5 | Major | fresh | `requested_hours` type/meaning/applicability undefined and absent from requirements/tests | fixed: R1/D4/notes D4 requested_hours int semantics, phase 1 task 1.2 |
+| I6 | Major | fresh, codebase, zoom | `current_age_seconds` reference instant/formula/sign/type/rounding undefined | fixed: R8/D4/notes D4 current_age formula/reference/floor tests, phase 1 task 1.3 |
+| I7 | Major | fresh | No single authoritative output-schema inventory; D4 omits retrieved_at/current_age_seconds/offset/nullable changes and includes extra fields | fixed: D4/notes D4 authoritative full inventory |
+| I8 | Major | fresh, codebase, zoom | Sort key lacks severity/urgency casefold components; unmatched string ordering ambiguous; `id_missing` unreachable when missing IDs malformed | fixed: R6/D2/notes D2/D7 sort tuple key, id required; phase 3 task 3.2 |
+| I9 | Major | fresh | Alert timezone source precedence conflicts between Terms (location IANA or points timeZone) and D3 (points timeZone) | fixed: Terms/D3/notes D2/D3 alert timezone precedence |
+| I10 | Major | fresh | R6/D2 overloaded readability of sort rule | fixed: R6/D2 concise split sort rules |
+| I11 | Minor | fresh | Summary coverage shape (`coverage.supported`), daily omits `current_source`, summary "provider" placement | fixed: Summary/Terms/D4 coverage object + daily provenance + top-level provider |
+| I12 | Minor | fresh, codebase | Terms missing definitions/details for UnitChoice/UnitSystem profiles, LocationData/LocationInfo, WindDirection fields, WeatherAPIConfig, outbound-guard bypass scenario, `is_day` encoding | fixed: Terms UnitChoice/UnitSystem/LocationData/WindDirection/WeatherAPIConfig/outbound bypass/is_day |
+| I13 | Minor | fresh, codebase, zoom | `docs/AGENTS` path wrong; instructions live in root `AGENTS.md` | fixed: D8/notes D8/phase 4 task 4.2 root AGENTS.md path |
+| I14 | Minor | fresh, codebase, zoom | Phase 3.1 omits `county <- county` coverage mapping | fixed: phase 3 task 3.1 county<-county mapping |
+| I15 | Minor | fresh, codebase, zoom | Geocoding instructions editing unassigned; `tests/test_docs.py` stale list omits module READMEs/compose and pytest-level assertions | fixed: phase 1 task 1.4 geocoding instructions edit; phase 3.4/4.1 pytest test_docs stale assertions |
+| I16 | Minor | fresh, codebase, zoom | Existing tests that will fail (exact field sets, `_fetch_weather` callers, `_build_*` expectations) not identified in tasks | fixed: phase 1 tasks 1.3/1.4, phase 2 task 2.3 identify exact field-set/provider-error/builder test updates |
+| I17 | Minor | fresh, codebase, zoom | Logging guarantee misses existing `{e}` exception interpolation; need safe fixed fields and sentinel-exception caplog test | fixed: D5/R8/notes D5 safe exception logs/caplog sentinel exceptions, phase 1/3 tasks |
+| I18 | Minor | fresh, codebase, zoom | Cached IANA timezone validation incomplete; invalid zone string passes LocationInfo; need validation/auto fallback/test | fixed: Terms/D3/notes D3/D4 cached IANA timezone validation, phase 1 task 1.1 |
+| I19 | Minor | fresh, codebase, zoom | Phase 3.3 "request_id in success results only" ambiguous; all typed alert results including unavailable/unsupported carry it, error envelopes omit | fixed: Terms/D4/R5/R8/phase 3 task 3.3 all typed alert results carry request_id |
+| I20 | Minor | fresh, zoom | Kit-normalized error logs occur after service middleware scope resets; clarify failure-log correlation scope or add filter/test | fixed: D5/notes D5/R8 scope logs inside middleware; kit outer log unchanged |
+| I21 | Minor | fresh | R2 lists humidity among converted fields; clarify percentage fields independent and per-field cm/m mapping | fixed: R2/D3/notes D3 humidity independent; per-field mapping |
+| I22 | Minor | fresh | R7 shared bounds wording omits 2 MiB cap/overall deadline parity | fixed: R7 both endpoints receive same headers/timeouts/overall/cap |
+| I23 | Minor | fresh | R4 vs R8 disagree on future current-time age null condition | fixed: R4/R8 missing/future current time age null consolidated |
+| I24 | Minor | fresh | R10 ≤4× budget lacks pass/fail/owner acceptance/evidence rule | fixed: R10/notes D9/phase 4 task 4.3 budget acceptance owner exception |
+| I25 | Minor | fresh | R1/R2/R7/R8/R9/R10/Rollout overloaded sentences | fixed: R1/R2/R7/R8/R9/R10/Rollout trimmed and split |
+| I26 | Nit | fresh | D4 inventory omits cloud_cover/rain/showers/snowfall/offset fields already in notes; cross-reference or complete inventory | fixed: D4/notes D4 complete inventory including cloud/rain/showers/snowfall/offset fields |
+| I27 | Nit | fresh | Phase 1 timezone validation wording says only legacy auto vs D1 general validation | fixed: phase 1 task 1.3 general response timezone validation wording |
+| I28 | Nit | fresh | Open questions says none while requested_hours/timezone precedence/InvalidPoint criteria unresolved | fixed: Open questions None after resolving requested_hours/InvalidPoint/timezone precedence |
+| I29 | Nit | codebase | Pin default `nws_user_agent` derivation to existing importlib.metadata/PackageNotFoundError fallback pattern | fixed: D8/notes D8/phase 4 task 4.2 UA importlib.metadata/PackageNotFoundError fallback |
+| I30 | Nit | fresh, zoom | Summary/Rollout request count and coverage-shape wording | fixed: Summary/Rollout coverage.supported/up-to-two wording |

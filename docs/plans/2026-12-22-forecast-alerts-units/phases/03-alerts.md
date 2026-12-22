@@ -26,29 +26,29 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   package version `mcp-weather/{version} (https://github.com/geosp/mcp-weather)`) and alert models
   (`WeatherAlertsResponse`, `WeatherAlert`, `AlertCoverage`, `WeatherAlertsRequest` inheriting shared
   `LocationRequest`) with fixed `provider`/`scope` values, coverage `office`<-`cwa`,
-  `forecast_zone`<-`forecastZone`, `supported: bool | None` (true when `/points` confirmed support
+  `forecast_zone`<-`forecastZone`, `county`<-`county`, `supported: bool | None` (true when `/points` confirmed support
   even if alerts fail, false valid invalid-point, null unverified), nullable response `timezone`,
-  alert `id`<-`properties.id` else `feature.id`, `source_url`<-`web`, `source_id`<-`@id` else
-  feature id (both preserved), exact NWS keys (`instruction`, `area_desc`, `message_type`,
+  alert `id`<-`properties.id` else `feature.id`, `source_url`<-`web`, `source_id`<-`@id` else feature
+  id (both preserved), exact NWS keys (`instruction`, `area_desc`, `message_type`,
   `sender_name`), preserving provider strings/times/unknown/nulls (R5-R8, D2, D4, D8). Verify: config env/default tests and alert model/schema tests.
 - [ ] 3.2 Implement separate `WeatherAlertsService` in `mcp_weather/weather_alerts_service.py` reusing geocoding and injected UTC clock: validate/geocode first (location/geocoding failures keep `tool_error` before NWS calls), then use one shared NWS request helper: both `/points/{latitude},{longitude}` and
   `/alerts/active?point=latitude,longitude` receive `User-Agent`, `Accept: application/geo+json`,
   per-request total/connect timeouts 10s/5s, one overall 15s deadline, and a 2 MiB response cap
   (oversized/malformed/transport/5xx/timeout/cap -> typed `unavailable`, `alerts: null`); only
-  valid NWS `InvalidPoint` Problem Details 400/404 -> `unsupported`; never cache alerts (tests
+  valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type: application/problem+json`, exact `type`, matching `status`) -> `unsupported`; never cache alerts (tests
   assert repeated provider calls and unchanged geocoding cache); map/preserve fields once without
   raw geometry/duplicates; sort deterministically by severity/urgency ranks then `id`/provider
   index (known values matched case-insensitively; missing/null/empty/"unknown" variants rank Unknown; other strings after known casefold; output originals); future
-  onsets retained; legacy timezone "auto" uses `/points` `timeZone`; add retrieved_at/coverage/request ID, correlated sanitized logs (caplog records/extra), two-call different IDs; record ADR-0002 departure/qualification in `docs/decision-log.md`
+  onsets retained; legacy timezone "auto" uses `/points` `timeZone`; add retrieved_at/coverage/request ID, correlated sanitized logs (caplog records/extra), all typed alert results carry request_id (error envelopes omit); two-call different IDs; record ADR-0002 departure/qualification in `docs/decision-log.md`
   during implementation, qualifying the earlier project row (R5-R8, D2, D5, D7, D8). Verify: fake-session tests cover polygon/non-polygon, future-onset distinct
-  ends/expires, empty success, unknown/missing classifications, both endpoints headers/timeouts,
+  ends/expires, empty success, unknown/missing classifications, both endpoints headers/timeouts/cap,
   overall deadline, valid InvalidPoint vs gateway/malformed 400/404, oversized response, multi-alert
   long payload, unsupported/unavailable with nullable timezone, sorting ties, no-cache call
-  count/cache unchanged, log sentinel/extra checks, request IDs, and outbound guard additions for
+  count/cache unchanged, log sentinel/extra checks, request IDs, safe sentinel-exception logging, and outbound guard additions for
   `mcp_weather.weather_alerts_service` and `mcp_weather.features.weather_alerts.tool`.
 - [ ] 3.3 Register `get_weather_alerts` tool/service with shared geocoding service; preserve
   location/geocoding `tool_error` behavior, isolate alert outages from forecasts, expose typed
-  status/null alerts with `request_id` in success results only and error envelopes unchanged;
+  status/null alerts with `request_id` on all typed alert results including unavailable/unsupported and error envelopes unchanged;
   update exact tool-list assertions (`tests/test_contract.py`, `tests/test_server.py`) to four
   tools (R5-R8, D2, D5, D7). Verify: eager test lists exactly four; dynamic searches/calls all four
   via `call_tool`; schema/status tests; invalid-location and both geocoding-error `tool_error`
@@ -59,8 +59,7 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   `instructions`, and `WeatherMCPServer.service_description` (dynamic bootstrap)
   so agents consult `get_weather_alerts` for warnings/severe-weather/safety/briefings making alert
   claims; document status/coverage scope, issuing-authority guidance, no-all-clear claims, and
-  null/partial behavior (R9 part). Extend `tests/test_docs.py` with content assertions requiring
-  the alert guidance, status semantics, no-all-clear rule, and geocoding `request_id` wording.
+  null/partial behavior (R9 part). Extend `tests/test_docs.py` with pytest content/stale assertions requiring the alert guidance, status semantics, no-all-clear rule, geocoding `request_id` wording, and module READMEs/compose refs.
   Verify: doc content/stale tests pass; `service_description` and server dynamic instructions reflect four-tool guidance and remain concise.
 
 ## Rollout

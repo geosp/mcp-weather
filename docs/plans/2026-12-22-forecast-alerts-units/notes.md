@@ -39,24 +39,23 @@ Live probes on 2026-12-22 against `https://api.open-meteo.com/v1/forecast`:
   relabel past-period aggregates as future-period measurements. Document this in instructions.
 
 Implementation mechanics: an injected UTC clock (`Callable[[], datetime]`) supplies `now`; default
-`hours=12`. Boundary algorithm: take local offset at `now`; floor local time to the hour (minute/
-second/microsecond zero) and convert back to UTC to get the current local-hour boundary; if `now`
-is past that boundary, add one absolute hour (3600s) in UTC. This yields the smallest absolute
-local-hour instant at or after `now`, handling fractional offsets, spring-forward skips, and
-fall-back folds; request `forecast_hours=hours+1`, filter provider epochs `>= boundary`, and keep
-the exact requested count (extra epochs ignored). Required core structures: an object response, an
-object `current`, and an object `hourly` whose `time` is a list of numeric epochs; missing/non-list/
-wrong-type core structures fail as malformed (`internal_error`). Shorter numeric value arrays
-produce null at missing indexes; a valid short/empty `hourly.time` list returns fewer/zero future
-entries without fabricating. The old test expecting an empty forecast for `{}` becomes a
-malformed-provider failure test. Forecast/daily request `timezone=auto` when the cached location
-timezone is `"auto"`/missing, validate the Open-Meteo response IANA `timezone` before boundary/
-serialization, and treat a missing/unparseable forecast response timezone as `internal_error`.
-Alerts resolve response `timezone` from a valid location IANA timezone or `/points`
-`properties.timeZone` and keep it nullable when unresolved/unsupported (valid invalid-point
-`unsupported` wins without requiring a timezone). Daily core `daily` object and `daily.time` list
-have the same malformed-vs-short split (malformed core -> `internal_error`; shorter value arrays ->
-null; valid short time -> fewer records without fabrication).
+`hours=12`; `requested_hours` is the requested integer count (list length may be lower). Boundary
+algorithm: `local = now_utc.astimezone(tz)`, `offset = local.utcoffset()`, `floor_local =
+floor((now_utc.timestamp() + offset.total_seconds()) / 3600) * 3600`, `candidate =
+datetime.fromtimestamp(floor_local - offset.total_seconds(), UTC)`; if `candidate < now_utc`, add
+3600 seconds; then while `candidate.astimezone(tz)` has nonzero minute/second/microsecond, advance
+1 minute until local wall clock is exactly on the hour. `candidate >= now_utc` is the smallest
+absolute local-hour instant at/after now, handling fractional-offset DST transitions (e.g.
+Australia/Lord_Howe), skipped hours, and folds; request `forecast_hours=hours+1`, filter provider
+epochs >= boundary, keep exact requested count. Required core structures: object response, object
+`current`, object `hourly` with `time` list of numeric epochs; missing/non-list/wrong-type core ->
+`internal_error`; shorter value arrays -> null; valid short/empty `hourly.time` -> fewer/zero
+entries without fabricating. Daily core (`daily` object, `daily.time` numeric list) has the same
+malformed-vs-short split; the old `{}` empty-forecast test becomes malformed. Forecast/daily
+request `timezone=auto` when cached location timezone is missing/"auto", validate Open-Meteo
+response IANA timezone before boundary/serialization, and treat missing/unparseable response
+timezone as `internal_error`. Alert response `timezone` resolves in order valid `/points`
+`properties.timeZone`, valid location IANA timezone, else null; null never blocks `unsupported`.
 
 ## D2 · NWS alerts evidence and availability mechanics
 
@@ -135,57 +134,48 @@ response timezone -> `internal_error`.
 
 ## D4 · Additive response/model field inventory
 
-- Shared additions: `UnitChoice = Literal["metric", "imperial", "auto"]`,
-  `UnitSystem = Literal["metric", "imperial"]`, `WindDirection(degrees, cardinal)`; existing
-  `Measurement`/`WindData` keep fields, with `WindData.gust_speed` optional. `LocationData` adds
-  optional `country_code`.
+- Shared additions: `UnitChoice`, `UnitSystem`, `WindDirection(degrees: float | None, cardinal: str | None)`;
+  existing `Measurement`/`WindData` keep fields, optional `WindData.gust_speed`; `LocationData`
+  adds optional `country_code` validated through `LocationInfo` (timezone valid IANA or "auto").
 - `WeatherResponse` keeps `location`, `country`, `coordinates`, `timezone`, `current_conditions`,
-  `hourly_forecast`, `data_source`; adds `unit_system`, `requested_hours`, `retrieved_at`, `current_age_seconds`, `current_source`, `forecast_source`,
-  `request_id`.
+  `hourly_forecast`, `data_source`; adds `unit_system`, `requested_hours: int`, `retrieved_at` UTC,
+  `current_age_seconds: int | None`, `current_source`, `forecast_source`, `request_id`.
 - `CurrentConditions` keeps `temperature`, `feels_like`, `humidity`, `precipitation`, `wind`,
-  `weather`, `time`; adds `weather_code`, `is_day`, `cloud_cover`, `uv_index`, `rain`, `showers`,
-  `snowfall`.
+  `weather`, `time`; adds `weather_code: int | None`, `is_day: bool | None`, `cloud_cover`,
+  `uv_index`, `rain`, `showers`, `snowfall`; `weather`/`time` nullable.
 - `HourlyForecast` keeps `time`, `temperature`, `precipitation_probability`, `precipitation`,
-  `weather`, `wind_speed`; adds `weather_code`, `feels_like`, `humidity`, `wind_gusts`,
-  `wind_direction`, `cloud_cover`, `uv_index`, `rain`, `showers`, `snowfall`, `snow_depth`,
-  `is_day`.
-- `DailyWeatherResponse` has `location`, `country`, `coordinates`, `timezone`,
-  `requested_days`, `unit_system`, `retrieved_at`, `forecast_source`, `data_source`, `request_id`,
-  `daily_forecast`; each `DailyForecast` has `date`, `weather`, `weather_code`, `temperature_max`,
-  `temperature_min`, `feels_like_max`, `feels_like_min`, `precipitation_probability_max`,
-  `precipitation_total`, `wind_speed_max`, `wind_gusts_max`, `wind_direction`, `sunrise`, `sunset`,
-  `uv_index_max`.
-- `WeatherAlertsResponse` has `location`, `country`, `coordinates`, `timezone: str | null`, `provider`,
-  `coverage` (`provider`, `scope`, `supported: bool | None`, optional `office`<-`cwa`, `forecast_zone`<-`forecastZone`, `county`<-`county`), `retrieved_at`, `status`, `alerts`, `request_id`; `WeatherAlert` fields map NWS keys:
-  `id`<-`properties.id` else `feature.id`, `event`<-`event`, `severity`<-`severity`, `urgency`<-`urgency`,
-  `certainty`<-`certainty`, `headline`<-`headline`, `description`<-`description`,
-  `instruction`<-`instruction`, `area_desc`<-`areaDesc`, `status`<-`status`,
-  `message_type`<-`messageType`, `sent`<-`sent`, `effective`<-`effective`, `onset`<-`onset`,
-  `ends`<-`ends`, `expires`<-`expires`, `sender_name`<-`senderName`, `source_url`<-`web`, `source_id`<-`@id` else feature id; both preserved when present.
-  `WeatherAlert` preserves listed fields with `None` when absent. Existing `GeocodingResponse` adds
-  `request_id`; error envelopes are unchanged and omit `request_id`. Keep legacy
-  `ForecastRequest` unchanged/deprecated (1-7 days) for import compatibility; new
-  `DailyWeatherRequest` owns 1-16 days. `CurrentConditions.time` is
-  nullable when provider `current.time` is missing (age null); wrong-type time is malformed.
-  Missing weather code -> nullable `weather_code: null` and `weather: null`; unknown non-null code
-  yields numeric `weather_code` plus `Unknown (<code>)`; missing wind direction -> null fields
-  (never `N`). All measurements keep a unit even when value null.
+  `weather`, `wind_speed`; adds `weather_code`, `feels_like`, `humidity`, `wind_direction`,
+  `wind_gusts`, `cloud_cover`, `uv_index`, `rain`, `showers`, `snowfall`, `snow_depth`, `is_day`;
+  `weather` nullable.
+- `DailyWeatherResponse` has `location`, `country`, `coordinates`, `timezone`, `requested_days`,
+  `unit_system`, `retrieved_at`, `forecast_source`, `data_source`, `request_id`, `daily_forecast`;
+  each `DailyForecast` has `date`, `weather`, `weather_code`, `temperature_max`, `temperature_min`,
+  `feels_like_max`, `feels_like_min`, `precipitation_probability_max`, `precipitation_total`,
+  `wind_speed_max`, `wind_gusts_max`, `wind_direction`, `sunrise`, `sunset`, `uv_index_max`.
+- `WeatherAlertsResponse` has `location`, `country`, `coordinates`, `timezone: str | None`, `provider:
+  "NWS"`, `coverage` (`provider`, `scope`, `supported: bool | None`, `office`, `forecast_zone`,
+  `county`), `retrieved_at`, `status`, `alerts`, `request_id`; `WeatherAlert` maps NWS keys per R6
+  (`instruction`, `area_desc`, `message_type`, `sender_name`, `source_url`/`source_id`), preserves
+  unknown/null fields. `GeocodingResponse` adds only `request_id`; kit error envelopes unchanged.
+- `current_age_seconds` = `None` if current time missing/unparseable/future else
+  `int((retrieved_at - current_time).total_seconds())` (nonnegative floor); wrong-type time malformed.
+- All four successful/typed alert results carry `request_id`; correlated logs inside middleware scope
+  carry it; kit error envelopes/logs omit it. `is_day` bool|null from provider 0/1. Legacy
+  `ForecastRequest` remains deprecated 1-7; `DailyWeatherRequest` 1-16.
 
 ## D5 · Correlation mechanics
 
-The kit exposes no correlation-ID helper or formatter; FastMCP exposes a client-controlled
-`request_id` on its context. Minimal implementation: a ContextVar plus middleware returned by
-`WeatherMCPServer.create_middleware()`. The outer `call_tool` middleware generates `uuid4().hex`,
-enters a context scope for the whole call, logs tool/request ID, and restores it afterward; in
-dynamic mode the outer proxy creates the scope and inner tool calls reuse the same ID; direct
-service calls create a fallback ID in their own scope so responses/logs share it. Add `request_id`
-to all four successful typed responses; kit error envelopes stay unchanged and omit it, while
-failure logs still carry the ID. Log helpers include `request_id` in the message and record extra;
-remove existing raw upstream-body logging from weather/geocoding/alert providers and existing
-hourly/geocoding tool-handler logs; update tool handlers to correlated helpers and never log
-secrets. Tests inspect `caplog.records` and all `record.__dict__`/extra values (not only
-`caplog.text`) with sentinel upstream bodies to assert absence and presence of returned IDs; two
-calls produce different IDs and dynamic inner logs reuse the outer ID.
+Kit has no correlation helper/formatter; FastMCP exposes client-controlled request_id. Add a
+ContextVar plus middleware returned by `WeatherMCPServer.create_middleware()`: outer `call_tool`/
+proxy generates `uuid4().hex`, enters scope for the whole call, and resets after; dynamic inner
+tool reuses it; direct service calls create fallback scope. Add `request_id` to all four successful
+and all typed alert results; kit error envelopes/logs unchanged and omit it. Update existing
+hourly/geocoding tool-handler logs and weather/geocoding/alert provider logs to correlated helpers;
+remove raw upstream-body logging and never interpolate `{e}`/arbitrary exception text—log fixed safe
+message plus exception class. Tests inspect `caplog.records` and all record extra attributes for
+raw-body/secret/sentinel-exception absence and returned request IDs; two calls differ; dynamic logs
+reuse outer ID. Correlated logs are those emitted inside our middleware/service scope; kit outer
+error normalization log cannot see the reset context and stays unchanged.
 
 ## D6 · Enriched variables and null handling
 
@@ -194,7 +184,7 @@ Request documented Open-Meteo keys only. Map current/hourly fields to shared mod
 `wind_gusts`/gust speed, `wind_direction_10m` -> degrees/cardinal via existing formatter,
 `apparent_temperature` -> `feels_like`, `relative_humidity_2m` -> `humidity`, `cloud_cover`,
 `uv_index` (current and hourly), `weather_code`, `rain`, `showers`, `snowfall`, `snow_depth`
-(hourly only; current request omits it), and `is_day` (provider 0/1 -> bool). Add one parameterized
+(hourly only; current request omits it), and `is_day` (provider 0/1 -> bool, null when absent). Add one parameterized
 `_fetch_weather` helper in `mcp_weather/weather_service.py` used by hourly and daily so
 network-error mapping, malformed 200 decode (`await resp.json()`/`ContentTypeError` handled outside
 the network exception block -> `internal_error`), unit metadata validation, and sanitized
@@ -207,72 +197,58 @@ malformed-provider (`internal_error`), never relabeled.
 
 ## D7 · Error taxonomy
 
-- FastMCP signature validation: missing/non-string invalid location arguments, non-integer/out-of-
-  range `hours`/`days`, and invalid `units` -> `invalid_arguments`.
-- Handler request validation for empty/whitespace/over-100-character `location` -> fixed
-  `ToolError("Invalid location")`.
-- Geocoding failures -> existing `"Location not found"` /
-  `"Geocoding service unavailable"` `tool_error`; forecast provider failures -> existing fixed
-  `"Weather service unavailable"` `tool_error` with `from None`; malformed forecast/daily provider
-  payloads or unit-metadata mismatch -> `internal_error`.
-- Precedence: location/geocoding validation errors keep `tool_error` before any NWS call; only
-  successful geocoding reaches `/points` status (valid invalid-point -> `unsupported`; other
-  failures -> `unavailable`).
-- Malformed 200 response/content-type: decode JSON outside the `(ClientError, TimeoutError)`
-  network block in both forecast and geocoding providers so `ContentTypeError`/JSON errors map to
-  `internal_error`, tested with fake responses whose `json()` raises; short/empty `hourly.time` is
-  valid and returns fewer/zero entries (D1).
-- Alert provider timeout/HTTP/network/malformed/oversized(>2 MiB)/coverage failure -> typed
-  `WeatherAlertsResponse` with `status: unavailable`, `alerts: null`; only valid NWS
-  `InvalidPoint` Problem Details 400/404 -> `status: unsupported`, `alerts: null`; geocoding
-  failures keep `tool_error`. Unexpected bugs still normalize to `internal_error`.
-- Alert sorting preserves all features and outputs originals: severity ranks case-insensitive
-  Extreme=0, Severe=1, Moderate=2, Minor=3, Unknown=4; missing/null/empty/"unknown" variants rank
-  Unknown=4; other strings rank after known casefold. Urgency ranks case-insensitive Immediate=0,
-  Expected=1, Future=2, Past=3, Unknown=4; missing/null/empty/unknown variants rank Unknown=4;
-  other strings rank after known casefold. Sort key is `(severity_rank, urgency_rank, id_missing,
-  id_casefold, provider_index)`. Do not filter future onset.
-- Deliberately extends ADR-0002 for alert provider failures: record the departure/qualification in
-  `docs/decision-log.md` during phase 3 implementation (new row superseding/qualifying the existing
-  project row); at close, ADR review decides a superseding ADR for alert availability while
+- Signature validation: missing/non-string invalid location, non-integer/out-of-range hours/days,
+  invalid units -> `invalid_arguments`.
+- Location request validation empty/whitespace/over-100-char -> `ToolError("Invalid location")`
+  before any provider/NWS call.
+- Geocoding failures keep `tool_error` (`Location not found` / `Geocoding service unavailable`);
+  forecast/geocoding provider failures keep fixed `Weather service unavailable` with `from None`;
+  malformed forecast/geocoding 200 JSON/content-type (`ContentTypeError`/JSON decode) and malformed
+  core data -> `internal_error` in both services; unit-metadata mismatch -> `internal_error`.
+- Alert statuses: only valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type:
+  application/problem+json`, exact `type`, matching `status`) -> `unsupported`; other 400/404,
+  gateway/proxy/malformed, transport/timeout/5xx/oversize (>2 MiB) -> typed `unavailable`;
+  validation/geocoding failures stay `tool_error`; unexpected bugs -> `internal_error`.
+- All typed alert results (`success`/`unavailable`/`unsupported`) carry `request_id`; kit error
+  envelopes omit it. ADR-0002 departure recorded in `docs/decision-log.md` during phase 3 as a new
+  row qualifying/superseding the earlier project row; close ADR review decides superseding ADR while
   ADR-0002 remains for other providers.
-
 
 ## D8 · NWS configuration, release, and delivery
 
-`WeatherAPIConfig` adds independently configurable `nws_alerts_url`
-(`WEATHER_NWS_ALERTS_URL`, default `https://api.weather.gov/alerts/active`), `nws_points_url`
-(`WEATHER_NWS_POINTS_URL`, default `https://api.weather.gov/points`), and `nws_user_agent`
-(`WEATHER_NWS_USER_AGENT`, default `mcp-weather/{package_version} (https://github.com/geosp/mcp-weather)`
-derived from package version at runtime/config construction). Both `/points` and `/alerts/active`
-requests use `User-Agent`, `Accept: application/geo+json`, per-request total/connect timeouts 10s/5s,
-and one overall 15s deadline; response bodies are capped at 2 MiB and oversized responses become
-`unavailable`. Alert provider/tool stays separate from forecast tools. Update version to `0.5.0`, relock with
-`uvx --from uv==0.13.5 uv lock` (add command to docs/AGENTS if missing), update docs examples
-(README, QUICKSTART, configuration reference, client/tool docs, compose/Kubernetes README
-versions), update `WeatherMCPServer.service_description` and server instructions for dynamic
-bootstrap, record NWS egress/uncached two-request load in rollout/docs, and leave owner
-merge/tag/publication. Delivery is a PR linked `Closes #7` via `github-pr`; rollback is a PR revert
-plus restoring any operator-set deployment refs.
+`WeatherAPIConfig` adds independent `nws_alerts_url` (`WEATHER_NWS_ALERTS_URL`, default
+`https://api.weather.gov/alerts/active`), `nws_points_url` (`WEATHER_NWS_POINTS_URL`, default
+`https://api.weather.gov/points`), and `nws_user_agent` (`WEATHER_NWS_USER_AGENT`, default derived
+via existing `importlib.metadata.version`/`PackageNotFoundError` fallback as
+`mcp-weather/{version} (https://github.com/geosp/mcp-weather)`). Both endpoints send `User-Agent`/
+`Accept: application/geo+json`, per-request total/connect timeouts 10s/5s, one overall 15s deadline,
+and 2 MiB cap; up to two uncached requests per alert call (zero on validation/geocoding failure, one
+on `/points` failure/invalid-point). Update version to `0.5.0`, relock with `uvx --from uv==0.13.5
+uv lock` (add to root `AGENTS.md` checks if missing), update docs/examples/compose/Kubernetes
+versions, update `WeatherMCPServer.service_description`/server instructions for dynamic bootstrap,
+document NWS egress/load, and leave owner merge/tag/publication. Delivery is a PR linked
+`Closes #7` via `github-pr`; rollback is a PR revert plus restoring deployment refs.
 
 ## D9 · Verification and output-size comparison plan
 
 Deterministic offline tests use frozen injected clocks, fixture payloads for Open-Meteo and NWS
-including polygon/non-polygon, multi-alert, future-onset, and oversized (>2 MiB) alerts, fake
-aiohttp sessions for provider failure paths (including malformed 200 `ContentTypeError` in
-forecast/geocoding), `caplog`/record-extra checks, no-cache call counts, and extended outbound
-guard bindings for `mcp_weather.weather_alerts_service` and
-`mcp_weather.features.weather_alerts.tool`. The manual check in
-`docs/demos/2026-12-22-forecast-alerts-units/README.md` states Result, Machine, Versions, Who ran
-it, Commands, and Observations, covering rolling hourly, daily, metric/imperial/auto, added
-variables, timezone/offset/provenance/request ID, and NWS supported/unsupported/empty lookups
-where available; live provider data is not deterministic test input. For reproducible output-size
-comparison, run v0.4.0 from its tag/commit in a temporary worktree/venv and the new version against
-the same local frozen Open-Meteo fixture server (same location/time/fixture, recorded server
-command and fixture path); serialize `structuredContent` with
-`json.dumps(structuredContent, separators=(",", ":"), ensure_ascii=False).encode("utf-8")`.
-Record bytes and ratio for hourly `hours=12` (budget <=4x v0.4.0; larger needs trimming or
-justification), plus a fixture-backed mapped multi-alert payload and oversize behavior; confirm no
-raw arrays, duplicated values, or compact format. Final review runs the profile contract lens,
-records issue-requested extra failure/scope lenses in `reviews.md`, saves fresh reports, and uses
-`github-pr` for the PR linked `Closes #7`; merge/tag/publication stay owner-only.
+including polygon/non-polygon, multi-alert, future-onset, oversized (>2 MiB), fake aiohttp
+sessions for provider failure paths including malformed 200 `ContentTypeError` in forecast/geocoding,
+`caplog.records`/extra sentinel-body and sentinel-exception checks, no-cache call counts, exact
+field-set updates (`tests/test_contract.py:110-118,230`, `tests/test_weather_service.py`,
+`tests/test_provider_errors.py:318-346`), and outbound guard additions for
+`mcp_weather.weather_alerts_service` and `mcp_weather.features.weather_alerts.tool`.
+The manual check in `docs/demos/2026-12-22-forecast-alerts-units/README.md` records Result, Machine,
+Versions, Who ran it, Commands, and Observations for rolling hourly/daily, units/auto, variables,
+timezone/offset/provenance/request ID, and NWS supported/unsupported/empty lookups; live provider
+data is not deterministic test input. Output-size comparison uses one local frozen Open-Meteo
+fixture dataset served by a local fixture server that transforms response shape by request
+parameters (v0.4.0 `forecast_days=1` ISO strings vs new `forecast_hours`/`timeformat=unixtime`),
+pins the new service injected clock to the fixture timestamp, records commands, and asserts both
+outputs contain 12 hourly entries; serialize `structuredContent` with
+`json.dumps(structuredContent, separators=(",", ":"), ensure_ascii=False).encode("utf-8")` for
+hourly `hours=12` (acceptance: bytes <=4x v0.4.0; >4x fails unless owner-approved trimming/
+justification recorded) plus fixture-backed mapped multi-alert payload and oversize behavior; no
+raw arrays, duplicated values, or compact format. Final review runs profile contract lens, records
+owner-requested failure/scope lenses in `reviews.md`, saves fresh reports, and uses `github-pr` for
+the PR linked `Closes #7`; merge/tag/publication stay owner-only.

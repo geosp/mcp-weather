@@ -36,8 +36,7 @@ provenance, correlation, and instructions.
   mismatch, legacy timezone auto, and errors.
 - [ ] 2.3 Register `get_daily_weather` with exact signature `location: str, days: Annotated[int,
   Field(ge=1, le=16)] = 7, units: Literal["metric", "imperial", "auto"] = "metric"`, wire server/
-  service/exports, and update exact tool-list assertions (`tests/test_contract.py` and
-  `tests/test_server.py`) from two to three tools while keeping eager default/ADR-0001 (R2, R3, D4,
+  service/exports, and update exact tool-list/field-set/helper-signature assertions (`tests/test_contract.py`, `tests/test_server.py`, `tests/test_provider_errors.py`, `tests/test_weather_service.py`) from two to three tools while keeping eager default/ADR-0001 (R2, R3, D4,
   D7). Verify: eager contract tests validate schema/fields, invalid horizons/enums
   (`invalid_arguments`), location errors, request IDs, dynamic `call_tool` for daily, and exact
   three-tool eager catalog.

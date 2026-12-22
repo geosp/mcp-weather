@@ -27,8 +27,8 @@ to issue #7 is prepared.
   load, nullable-weather/time and timestamp changes, and limitations; verify/add the ADR-0002 departure/qualification interface row in `docs/decision-log.md` (new row
   qualifying the earlier project row) (R9 part, D7, D8). Verify: doc/client/config tests, content assertions for required instructions, and `rg`
   stale-pattern checks (old two-tool catalog/launch paths/version refs/module READMEs/compose) pass.
-- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from uv==0.13.5 uv lock` (also document command in docs/AGENTS if missing),
-  update version examples/tests, and assert default `nws_user_agent` derives from package version (matching `mcp_weather.__version__`/metadata) so it cannot drift (R7/R9, D8). Verify:
+- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from uv==0.13.5 uv lock` (document command in root `AGENTS.md` if missing),
+  update version examples/tests, and assert default `nws_user_agent` derives from package version via existing `importlib.metadata.version`/`PackageNotFoundError` fallback (matching `mcp_weather.__version__`/metadata) so it cannot drift (R7/R9, D8). Verify:
   `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`, version/UA tests pass.
 - [ ] 4.3 Run documented AGENTS checks from clean checkout and record a manual live smoke check in
   `docs/demos/2026-12-22-forecast-alerts-units/README.md` stating Result, Machine, Versions, Who
