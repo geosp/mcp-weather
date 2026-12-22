@@ -13,15 +13,13 @@ from fastmcp.exceptions import ToolError
 from key_value.aio.protocols import AsyncKeyValue
 
 from mcp_weather.config import WeatherAPIConfig
-from mcp_weather.geocoding_service import GeocodingService
-from mcp_weather.models import (
-    Coordinates,
+from mcp_weather.features.hourly_weather.models import (
     CurrentConditions,
     HourlyForecast,
-    Measurement,
     WeatherResponse,
-    WindData,
 )
+from mcp_weather.geocoding_service import GeocodingService
+from mcp_weather.shared.models import Coordinates, Measurement, WindData
 
 logger = logging.getLogger(__name__)
 

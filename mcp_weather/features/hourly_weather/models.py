@@ -4,38 +4,23 @@ Models for the Hourly Weather feature
 Defines request and response models for the hourly weather forecast feature.
 """
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-from mcp_weather.shared.models import Coordinates, Measurement, WindData
+from mcp_weather.shared.models import Coordinates, LocationRequest, Measurement, WindData
 
 # ============================================================================
 # Request Models
 # ============================================================================
 
 
-class WeatherRequest(BaseModel):
+class WeatherRequest(LocationRequest):
     """Request model for weather data"""
 
-    location: str = Field(
-        ...,
-        description=(
-            "City name or 'City, Country' format (e.g., 'Tallahassee', 'Vancouver, Canada')"
-        ),
-        min_length=1,
-        max_length=100,
-        examples=["Tallahassee", "New York", "London, UK", "Vancouver, Canada", "Tokyo, Japan"],
-    )
 
-    @field_validator("location")
-    @classmethod
-    def validate_location(cls, v: str) -> str:
-        """Validate and sanitize location input"""
-        v = v.strip()
-        if not v:
-            raise ValueError("Location cannot be empty or only whitespace")
-        return v
+class ForecastRequest(WeatherRequest):
+    """Request model for extended forecast"""
 
-    model_config = ConfigDict(json_schema_extra={"example": {"location": "Vancouver, Canada"}})
+    days: int = Field(default=1, ge=1, le=7, description="Number of forecast days (1-7)")
 
 
 # ============================================================================

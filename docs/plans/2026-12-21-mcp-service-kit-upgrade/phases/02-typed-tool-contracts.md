@@ -21,7 +21,7 @@ and every failure path carries the right kit error code with fixed safe text.
 
 ### 1. Canonical models
 
-- [ ] 2.1 Move the validated location field into `LocationRequest` in `shared/models.py`; make
+- [x] 2.1 Move the validated location field into `LocationRequest` in `shared/models.py`; make
   `features/hourly_weather/models.py` own `WeatherRequest`, `ForecastRequest`,
   `CurrentConditions`, `HourlyForecast`, `WeatherResponse`; make
   `features/geocoding/models.py` own `GeocodingRequest(LocationRequest)` and `GeocodingResponse`
@@ -32,7 +32,7 @@ and every failure path carries the right kit error code with fixed safe text.
   `uv run pytest tests/test_weather_service.py tests/test_geocoding_service.py` pass, and an import
   check confirms `mcp_weather.models.WeatherResponse is mcp_weather.features.hourly_weather.models.WeatherResponse`.
 
-- [ ] 2.2 Change `get_hourly_weather` to return `WeatherResponse` and `geocode_location` to return
+- [x] 2.2 Change `get_hourly_weather` to return `WeatherResponse` and `geocode_location` to return
   `GeocodingResponse`, both directly: validate through `WeatherRequest`/`GeocodingRequest`, map
   `LocationData` into `GeocodingResponse` (with `Coordinates`), remove `model_dump()` and manual
   dicts, and update feature `instructions.md` return sections (R5, D4, D6). Verify:
