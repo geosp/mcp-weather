@@ -32,7 +32,7 @@ contract, and the project is ready for the owner's v0.4.0 release.
 
 ### 2. Client and docs
 
-- [ ] 3.2 Update `tools/test_weather_mcp_client.py` to default to `http://localhost:3000/mcp`, read
+- [x] 3.2 Update `tools/test_weather_mcp_client.py` to default to `http://localhost:3000/mcp`, read
   `structuredContent`, surface structured error codes, update its docstring to mention `--no-auth`,
   and update `test-mcp.sh` help text. Verify: `uv run ruff check tools/test_weather_mcp_client.py`
   and `uv run python tools/test_weather_mcp_client.py --help`.
