@@ -60,6 +60,16 @@ def test_location_data_from_legacy_dict_without_cached_at() -> None:
     assert isinstance(restored.cached_at, datetime)
 
 
+def test_location_data_rejects_non_datetime_cached_at() -> None:
+    with pytest.raises(TypeError, match="cached_at"):
+        LocationData(
+            latitude=48.85,
+            longitude=2.35,
+            name="Paris",
+            cached_at="2024-01-02T03:04:05",  # type: ignore[arg-type]
+        )
+
+
 @pytest.mark.parametrize(("backend", "expected_calls"), [("memory", 1), ("none", 2)])
 async def test_geocoding_cache_hit_and_miss(
     monkeypatch: pytest.MonkeyPatch, backend: str, expected_calls: int

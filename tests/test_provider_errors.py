@@ -3,6 +3,7 @@ from aiohttp import ClientError
 from fastmcp.exceptions import ToolError
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.null import NullStore
+from pydantic import ValidationError
 
 from mcp_weather.config import WeatherAPIConfig
 from mcp_weather.geocoding_service import GeocodingService
@@ -159,6 +160,21 @@ async def test_geocoding_unexpected_error_propagates() -> None:
             "timezone": None,
         },
         {"latitude": 48.85, "longitude": 2.35, "country": "France", "timezone": "Europe/Paris"},
+        {
+            "latitude": True,
+            "longitude": 2.35,
+            "name": "Paris",
+            "country": "France",
+            "timezone": "Europe/Paris",
+        },
+        {
+            "latitude": "NaN",
+            "longitude": 2.35,
+            "name": "Paris",
+            "country": "France",
+            "timezone": "Europe/Paris",
+        },
+        {},
     ],
 )
 async def test_malformed_cache_entry_is_evicted_and_regeocoded(
@@ -227,6 +243,8 @@ async def test_malformed_cache_entry_is_evicted_when_regeocoding_fails(monkeypat
         },
         {"latitude": None, "longitude": 2.35, "name": "Paris", "timezone": "Europe/Paris"},
         {"latitude": 48.85, "longitude": 2.35, "name": None, "timezone": "Europe/Paris"},
+        {"latitude": True, "longitude": 2.35, "name": "Paris", "timezone": "Europe/Paris"},
+        {"latitude": "NaN", "longitude": 2.35, "name": "Paris", "timezone": "Europe/Paris"},
     ],
 )
 async def test_malformed_provider_result_is_not_cached(
@@ -236,7 +254,7 @@ async def test_malformed_provider_result_is_not_cached(
     service = GeocodingService("https://example.invalid/search", store)
     session = FakeSession(FakeResponse(status=200, payload={"results": [provider_result]}))
 
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises(ValidationError):
         await service.get_location_coordinates(session, "Paris")  # type: ignore[arg-type]
 
     assert await store.get("paris") is None

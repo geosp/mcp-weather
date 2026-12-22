@@ -423,7 +423,7 @@ class GeocodingService:
         # Check cache for coordinates
         cached = await self.cache.get(cache_key)
 
-        if cached:
+        if cached is not None:
             try:
                 cached_data = LocationData.from_dict(cached)
             except (KeyError, TypeError, ValueError, ValidationError) as e:

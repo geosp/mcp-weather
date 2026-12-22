@@ -43,8 +43,15 @@ class WindData(BaseModel):
 class Coordinates(BaseModel):
     """Geographic coordinates"""
 
-    latitude: float = Field(..., description="Latitude in decimal degrees")
-    longitude: float = Field(..., description="Longitude in decimal degrees")
+    latitude: float = Field(..., allow_inf_nan=False, description="Latitude in decimal degrees")
+    longitude: float = Field(..., allow_inf_nan=False, description="Longitude in decimal degrees")
+
+    @field_validator("latitude", "longitude", mode="before")
+    @classmethod
+    def reject_bool(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("Coordinates must be finite numbers")
+        return value
 
     model_config = ConfigDict(
         json_schema_extra={"example": {"latitude": 30.4383, "longitude": -84.2807}}
