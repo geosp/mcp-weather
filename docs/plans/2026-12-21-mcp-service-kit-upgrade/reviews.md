@@ -164,4 +164,3 @@ Raw reports: `docs/reviews/2026-12-21-mcp-service-kit-upgrade/raw/correction-rev
 | CR2-Nits | Nit | failure, scope | `if cached:` skipped falsy malformed entries; decision-log F1/F2 wording ambiguous; K8s README/rollout pre-tag wording; dropped `ServerTimeoutError`; lenient cached_at; timeout catch scope | fixed: `if cached is not None` + `{}` case, decision-log wording, rollout wording (`a73b158`, `f2f5c78`); remaining Nits accepted |
 
 Final local gates after corrections (`uv sync --locked`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run pytest` 139 passed, `uv run .agents/sync_agents.py --check`, `uvx --from uv==0.13.5 uv lock --check`): all pass.
-
