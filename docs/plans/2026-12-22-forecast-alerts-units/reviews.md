@@ -137,3 +137,43 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-03
 | H33 | Minor | fresh reader | D1 forecast_hours+1 rationale, D2 cache wording, review lens recording, phases traceability, notes-vs-demo evidence distinction | fixed: D1/D2/Terms/Assumptions/task refs |
 | H34 | Minor | fresh reader | Readability: D1 dense, D4 long, coverage nested, repeated status/units facts | fixed: D1/D4/Terms/R2-R8 trimmed |
 | H35 | Nit | fresh reader | R2 repeats default metric; decision notes links add clutter | fixed: R2 trimmed; required notes links retained |
+
+## 2026-12-22 · design-review · plan · round 4 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ · zoom out ✅ (run sequentially in fresh contexts)
+Closed findings provided to reviewers: none (all round 1–3 findings were fixed, not contested/accepted/deferred)
+
+Commit reviewed: `c29cac3f28fe26ae0f59ec386637dbfa58d7ab76`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-04-fresh-reader.md`, `design-review-04-codebase-fit.md`, `design-review-04-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| I1 | Major | fresh reader | Summary/Rollout say alerts make "two uncached requests" ignoring validation/geocoding zero-call and points-failure one-call paths | open |
+| I2 | Major | fresh, codebase, zoom | D1 boundary algorithm wrong: `ZoneInfo.utcoffset(now_utc)` uses wall fields; floor+3600 fails fractional-offset DST transitions (e.g. Australia/Lord_Howe); needs explicit local-hour boundary search and frozen tests | open |
+| I3 | Major | fresh, codebase, zoom | Output-size comparison non-reproducible: fixture must serve both v0.4.0 (`forecast_days=1` ISO) and new (`forecast_hours` unixtime) shapes from one dataset, and new clock must be pinned to fixture time | open |
+| I4 | Major | fresh, zoom | `InvalidPoint` acceptance rule lacks content-type/body/type/shape criteria | open |
+| I5 | Major | fresh | `requested_hours` type/meaning/applicability undefined and absent from requirements/tests | open |
+| I6 | Major | fresh, codebase, zoom | `current_age_seconds` reference instant/formula/sign/type/rounding undefined | open |
+| I7 | Major | fresh | No single authoritative output-schema inventory; D4 omits retrieved_at/current_age_seconds/offset/nullable changes and includes extra fields | open |
+| I8 | Major | fresh, codebase, zoom | Sort key lacks severity/urgency casefold components; unmatched string ordering ambiguous; `id_missing` unreachable when missing IDs malformed | open |
+| I9 | Major | fresh | Alert timezone source precedence conflicts between Terms (location IANA or points timeZone) and D3 (points timeZone) | open |
+| I10 | Major | fresh | R6/D2 overloaded readability of sort rule | open |
+| I11 | Minor | fresh | Summary coverage shape (`coverage.supported`), daily omits `current_source`, summary "provider" placement | open |
+| I12 | Minor | fresh, codebase | Terms missing definitions/details for UnitChoice/UnitSystem profiles, LocationData/LocationInfo, WindDirection fields, WeatherAPIConfig, outbound-guard bypass scenario, `is_day` encoding | open |
+| I13 | Minor | fresh, codebase, zoom | `docs/AGENTS` path wrong; instructions live in root `AGENTS.md` | open |
+| I14 | Minor | fresh, codebase, zoom | Phase 3.1 omits `county <- county` coverage mapping | open |
+| I15 | Minor | fresh, codebase, zoom | Geocoding instructions editing unassigned; `tests/test_docs.py` stale list omits module READMEs/compose and pytest-level assertions | open |
+| I16 | Minor | fresh, codebase, zoom | Existing tests that will fail (exact field sets, `_fetch_weather` callers, `_build_*` expectations) not identified in tasks | open |
+| I17 | Minor | fresh, codebase, zoom | Logging guarantee misses existing `{e}` exception interpolation; need safe fixed fields and sentinel-exception caplog test | open |
+| I18 | Minor | fresh, codebase, zoom | Cached IANA timezone validation incomplete; invalid zone string passes LocationInfo; need validation/auto fallback/test | open |
+| I19 | Minor | fresh, codebase, zoom | Phase 3.3 "request_id in success results only" ambiguous; all typed alert results including unavailable/unsupported carry it, error envelopes omit | open |
+| I20 | Minor | fresh, zoom | Kit-normalized error logs occur after service middleware scope resets; clarify failure-log correlation scope or add filter/test | open |
+| I21 | Minor | fresh | R2 lists humidity among converted fields; clarify percentage fields independent and per-field cm/m mapping | open |
+| I22 | Minor | fresh | R7 shared bounds wording omits 2 MiB cap/overall deadline parity | open |
+| I23 | Minor | fresh | R4 vs R8 disagree on future current-time age null condition | open |
+| I24 | Minor | fresh | R10 ≤4× budget lacks pass/fail/owner acceptance/evidence rule | open |
+| I25 | Minor | fresh | R1/R2/R7/R8/R9/R10/Rollout overloaded sentences | open |
+| I26 | Nit | fresh | D4 inventory omits cloud_cover/rain/showers/snowfall/offset fields already in notes; cross-reference or complete inventory | open |
+| I27 | Nit | fresh | Phase 1 timezone validation wording says only legacy auto vs D1 general validation | open |
+| I28 | Nit | fresh | Open questions says none while requested_hours/timezone precedence/InvalidPoint criteria unresolved | open |
+| I29 | Nit | codebase | Pin default `nws_user_agent` derivation to existing importlib.metadata/PackageNotFoundError fallback pattern | open |
+| I30 | Nit | fresh, zoom | Summary/Rollout request count and coverage-shape wording | open |
