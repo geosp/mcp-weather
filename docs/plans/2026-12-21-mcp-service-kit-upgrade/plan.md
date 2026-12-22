@@ -277,7 +277,7 @@ references an operator had set.
 | --- | --- | --- | --- |
 | 01 | Kit upgrade and transport settings | done | 4/4 |
 | 02 | Typed tool contracts and error envelopes | done | 5/5 |
-| 03 | Tests, docs, and release readiness | impl-reviewed | 5/5 |
+| 03 | Tests, docs, and release readiness | done | 5/5 |
 
 ## Decision log
 
