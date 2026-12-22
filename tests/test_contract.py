@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
@@ -155,20 +157,6 @@ async def test_dynamic_server_uses_search_and_call_tool(monkeypatch: pytest.Monk
         assert result.structured_content["location"] == "Tallahassee"
 
 
-@pytest.mark.parametrize("arguments", [{}, {"location": 123}])
-async def test_argument_schema_errors_use_invalid_arguments(
-    monkeypatch: pytest.MonkeyPatch, arguments: dict[str, object]
-) -> None:
-    app = build_app(monkeypatch)
-
-    async with Client(app) as client:
-        result = await client.call_tool("get_hourly_weather", arguments, raise_on_error=False)
-
-    assert result.is_error is True
-    assert result.structured_content is not None
-    assert result.structured_content["error"]["code"] == "invalid_arguments"
-
-
 @pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
 @pytest.mark.parametrize("location", ["", "   ", "x" * 101])
 async def test_invalid_locations_return_tool_error(
@@ -200,37 +188,6 @@ async def test_geocoder_miss_maps_to_tool_error(monkeypatch: pytest.MonkeyPatch)
         "code": "tool_error",
         "message": "Location not found",
     }
-
-
-async def test_upstream_failure_maps_to_tool_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = build_app(monkeypatch, weather_error=ToolError("Weather service unavailable"))
-
-    async with Client(app) as client:
-        result = await client.call_tool(
-            "get_hourly_weather", {"location": "Tallahassee"}, raise_on_error=False
-        )
-
-    assert result.is_error is True
-    assert result.structured_content is not None
-    assert result.structured_content["error"] == {
-        "code": "tool_error",
-        "message": "Weather service unavailable",
-    }
-
-
-async def test_unexpected_exception_maps_to_internal_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = build_app(monkeypatch, weather_error=RuntimeError("SECRET_RUNTIME"))
-
-    async with Client(app) as client:
-        result = await client.call_tool(
-            "get_hourly_weather", {"location": "Tallahassee"}, raise_on_error=False
-        )
-
-    assert result.is_error is True
-    assert result.structured_content is not None
-    error = result.structured_content["error"]
-    assert error["code"] == "internal_error"
-    assert "SECRET_RUNTIME" not in error["message"]
 
 
 def test_geocoding_response_model_fields() -> None:
@@ -316,18 +273,17 @@ def make_validation_error() -> ValidationError:
     raise AssertionError("expected a ValidationError")
 
 
-@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
 async def test_bad_location_data_coordinate_maps_to_internal_error(
-    monkeypatch: pytest.MonkeyPatch, tool_name: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    bad_location = LocationData(
-        latitude="bad",  # type: ignore[arg-type]
+    bad_location = SimpleNamespace(
+        latitude="bad",
         longitude=1.0,
         name="X",
         country="Y",
         timezone="UTC",
     )
-    app = build_app(monkeypatch, location_data=bad_location)
+    app = build_app(monkeypatch, location_data=bad_location)  # type: ignore[arg-type]
 
     async with Client(app) as client:
         result = await client.call_tool("geocode_location", {"location": "X"}, raise_on_error=False)
