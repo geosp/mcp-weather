@@ -1,0 +1,53 @@
+Pinned revision: `bed5fe7` (working tree clean; affected tests 52 passed, `ruff`/`mypy` pass).
+
+## Contract coverage (touched promises)
+
+| Promise | Enforcement | Test that fails if broken |
+|---|---|---|
+| **R5** typed outputs validate and field names: weather (`location`, `country`, `coordinates`, `timezone`, `current_conditions`, `hourly_forecast`, `data_source`) and geocode (`location`, `country`, `coordinates.latitude/longitude`, `timezone`) | `mcp_weather/features/hourly_weather/models.py:93-107`, `mcp_weather/features/geocoding/models.py:14-20`; handlers return models directly at `features/hourly_weather/tool.py:35-40` and `features/geocoding/tool.py:41-53` | `tests/test_contract.py:93-135` (eager both tools, `jsonschema.validate`), `:218-230` (dynamic geocode fields), `:137-157` (dynamic weather success) |
+| **R5** canonical models, no `model_dump()` | `features/hourly_weather/tool.py:40`, `features/geocoding/tool.py:53`; compatibility identities at `mcp_weather/models.py:7-33` | `tests/test_contract.py:339-356`; strict mypy on return annotations |
+| **R6** missing/non-string argument → `invalid_arguments` | FastMCP signature validation (`tool.py:26-28`) | `tests/test_contract.py:203-215` |
+| **R6** empty/whitespace/>100 location → `tool_error` `"Invalid location"` for both tools | `shared/models.py:74-94`; both handler validation tries `features/hourly_weather/tool.py:27-31`, `features/geocoding/tool.py:29-33` | `tests/test_contract.py:160-174` |
+| **R6** geocoder miss → `tool_error` `"Location not found"` | `geocoding_service.py:238-240` | `tests/test_provider_errors.py:107-115`, `tests/test_contract.py:177-190` |
+| **R6** upstream network/non-200/timeout failure → `tool_error` fixed service-unavailable message, no body/cause | `weather_service.py:204-209,217-222`; `geocoding_service.py:228-240,391-398` | `tests/test_provider_errors.py:57-104,118-136` (per-service); `tests/test_contract.py:233-262` (wire, both tools) |
+| **R6** unexpected handler exception → `internal_error`, generic bounded message, no exception text | handlers re-raise outside narrow validation try: `features/hourly_weather/tool.py:41-45`, `features/geocoding/tool.py:54-57`; kit normalization | `tests/test_contract.py:315-336`; unexpected service errors propagate at `tests/test_provider_errors.py:89-93,139-143` |
+| **D4** narrow request-validation catch; response construction errors stay `internal_error` | `features/geocoding/tool.py:29-33` vs `:41-49`; `features/hourly_weather/tool.py:27-31` vs `:35-40` | `tests/test_contract.py:276-293` (bad service record), `:296-312` (service `ValidationError`), `:210-233` in `test_provider_errors.py` (malformed provider result not `ToolError`, not cached) |
+| **D4** provider `ToolError` messages and no explicit cause | `weather_service.py:209,219`; `geocoding_service.py:233,240,395`; tests assert `__cause__ is None` | `tests/test_provider_errors.py:63,84,102,113,134`; wire code assertions in `test_contract.py:233-262` |
+| **R7/D6** offline suite; fake aiohttp provider; three guarded `ClientSession` bindings, session context allowed, guard self-test | `tests/conftest.py:12-42`; `tests/test_provider_errors.py:13-46`; `pyproject.toml:72,94` | `tests/test_outbound_guard.py:7-28`; affected tests run offline |
+| **R7** cache compatibility and malformed-entry handling | `LocationData.from_dict` defaults `location_data.py:53-70`; validation `:27-40`; cache re-read/delete/re-geocode `geocoding_service.py:424-434` | `tests/test_cache.py:55-60,102-119`; `tests/test_provider_errors.py:146-207` (`delete` not directly observed — see finding) |
+| **R8** docs/client/license | `test_docs.py:18-53`, `test_client.py:18-44`; docs unchanged by this diff | `tests/test_docs.py`, `tests/test_client.py` |
+| **Rollout & rollback** PR #4/#5/#6 delivery, pre-tag behavior, no cache migration, PR-based revert | `plan.md:240-252`; git graph confirms PR #5 into phase-01 branch and PR #6 into phase-02 branch; compose/manifests match stated pre-tag behavior | Doc-only; no test pins rollout text |
+
+No Blocker or Major findings in this diff. Findings below are Minor/Nit and do not block shipment.
+
+## Findings
+
+### Minor — `LocationData` hand-rolled validation duplicates shared `LocationInfo` validation
+- **Location:** `mcp_weather/location_data.py:27-33` (new) vs existing `mcp_weather/shared/models.py:54-60`; requirement **D3** / **R5**.
+- **Scenario:** `LocationInfo` (the shared location component) is later tightened, e.g. a validator rejects an empty `name`/`timezone`. `LocationData`'s manual `isinstance` checks still accept the cached or provider record, so `get_location_coordinates` returns it as a cache hit; `GeocodingResponse`/`WeatherResponse` construction then raises `ValidationError`, producing `internal_error` instead of evicting the bad cache entry and re-geocoding.
+- **Evidence:** The diff correctly reuses `Coordinates` but reimplements the remaining record-field checks with three `isinstance` calls; `LocationInfo` already defines the same `name`/`country`/`coordinates`/`timezone` shape and validates it through Pydantic. `LocationData` needs explicit `country`/`timezone` values because `LocationInfo`'s timezone default is `"UTC"`, not `"auto"`, but it could still reuse/extend that validation model.
+- **Expose:** Add a constraint/validator to `LocationInfo` (or a shared location-record validator) and test that `LocationData` and the response model accept/reject the same records; today the manual checks and Pydantic fields happen to match, so current tests stay green.
+
+### Minor — Malformed-cache test claims eviction but does not observe the `delete` call
+- **Location:** `tests/test_provider_errors.py:180-207`; code `mcp_weather/geocoding_service.py:426-434` (`await self.cache.delete(cache_key)` at `:431`); **R7** cache coverage / phase-02 IR2-6 resolution.
+- **Scenario:** Remove `await self.cache.delete(cache_key)`. The test still passes: `fake_geocode` always succeeds and the subsequent `cache.put("paris", ...)` overwrites the malformed value before the assertions check it. If geocoding fails instead, the malformed entry remains in the cache (and in a shared Redis namespace) and is re-read/logged on every request.
+- **Evidence:** The test only checks `calls == ["Paris"]`, the returned result, and the final overwritten cache value; none of these fails when deletion is removed, because `MemoryStore.put` overwrites the same key.
+- **Expose:** Seed the malformed entry, monkeypatch `geocode_location` to raise `ToolError`, call `get_location_coordinates`, and assert `await store.get("paris") is None`; or wrap `MemoryStore` and assert `delete("paris")` was called.
+
+### Minor — Rollout says release examples/comments are updated to `v0.4.0` after PR #4 merges, but phase 03 already did it in the PR
+- **Location:** `docs/plans/2026-12-21-mcp-service-kit-upgrade/plan.md:246-248`; phase 03 task 3.4 at `phases/03-tests-docs-release.md:48-50`; actual files `compose.yaml:10`, `README.md:74`; **Rollout & rollback**.
+- **Scenario:** During the pre-tag window the branch already documents `v0.4.0` examples before the tag exists, while the rollout paragraph instructs the owner to update release examples/comments only after PR #4 merges. An owner following the rollout may look for a post-merge docs change that is already in PR #4 (and, per `AGENTS.md`, would require an extra PR), or an operator may copy the `v0.4.0` example before the tag is published.
+- **Evidence:** Phase 03 task 3.4 explicitly updates release examples from `0.3.0` to `0.4.0`; current `compose.yaml:10` and `README.md:74` already say `v0.4.0`; the rollout still keeps the old instruction after changing “After the last phase merges” to “Once PR #4 merges”.
+- **Expose:** Inspect the branch files against the rollout text; reword the rollout to state that PR #4 already updates the examples and that the `v0.4.0` tag/image exist only after PR #4 merges.
+
+## Nits
+
+- `mcp_weather/location_data.py:27` / `mcp_weather/shared/models.py:43-51`: `Coordinates` is lax Pydantic, so `LocationData(latitude=True, longitude=0, name="X")` succeeds as `1.0` and non-finite `nan`/`inf` are accepted; “validate location records” does not reject these, though no contract requires it and the old coordinates check had the same gap.
+- `docs/plans/2026-12-21-mcp-service-kit-upgrade/plan.md:180-184` / `notes.md:86-90`: D4/notes still list only `ClientError`, non-200, and not-found as provider failures, omitting the newly handled `TimeoutError` branch (`weather_service.py:217`, `geocoding_service.py:393`); update the decision text for clarity.
+- `docs/plans/2026-12-21-mcp-service-kit-upgrade/plan.md:5,283-285`: the plan was edited after approval (`updated: 2026-12-22`, Rollout changed) while the plan's Decision log remains empty despite its “one dated line per change made after approval” note.
+- `docs/plans/2026-12-21-mcp-service-kit-upgrade/plan.md:240-252`: the PR #4 references cannot be verified from repository history alone (only PR #5/#6 merge commits are present and the branch is not merged to `master`); consistent with the branch layout, but confirm on GitHub.
+- `tests/test_provider_errors.py:73,123`: `ServerTimeoutError` is already a subclass of `ClientError` in installed aiohttp 3.11.11, so those parameter rows duplicate the `ClientError` case; remove them if keeping only distinct branches.
+- `tests/test_provider_errors.py:86,136`: `assert "SECRET" not in str(excinfo.value)` is implied by the exact equality assertions at `:85`/`:135`; redundant.
+- `tests/test_provider_errors.py:232`: `assert not isinstance(excinfo.value, ToolError)` is implied by `pytest.raises((TypeError, ValueError))` and `ToolError` not deriving from those; redundant.
+- `tests/test_provider_errors.py:84,134` (also `:63,102,113`): tests assert `__cause__ is None`, which also holds if `from None` is removed (Python sets `__context__`, not `__cause__`, and kit ignores context); assert `__context__ is None`/`__suppress_context__` if the literal D4 `from None` wording must be pinned.
+- `tests/test_provider_errors.py:210-233` with R6/D4: a malformed HTTP 200 provider payload now surfaces as `internal_error` (non-`ToolError` propagates), while R6's “upstream Open-Meteo failure” wording could be read as requiring `tool_error`; defensible under D4's closed handled-failure list, and the shared `test_contract.py:296-312` pins service `ValidationError` → `internal_error`, but the specific wire path is not asserted.
