@@ -63,3 +63,32 @@ allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["mcp_weather"]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pyyaml>=6",
+    "ruff>=0.8",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+strict = true
+packages = ["mcp_weather"]
+
+# A dependency without type information (no py.typed marker), or one installed
+# only with an optional extra, needs an override like this:
+# [[tool.mypy.overrides]]
+# module = ["untyped_package", "untyped_package.*"]
+# ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# tests/test_ci_gate.py imports the CI gate script directly.
+pythonpath = [".github/scripts"]
