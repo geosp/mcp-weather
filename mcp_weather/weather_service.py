@@ -214,7 +214,7 @@ class WeatherService:
 
         except ToolError:
             raise
-        except ClientError as e:
+        except (ClientError, TimeoutError) as e:
             logger.error(f"Weather API network error: {e}")
             raise ToolError("Weather service unavailable") from None
         except Exception as e:

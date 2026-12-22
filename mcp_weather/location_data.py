@@ -5,6 +5,8 @@ Location data record used for geocoding results and caching.
 from datetime import datetime
 from typing import Any
 
+from mcp_weather.shared.models import Coordinates
+
 
 class LocationData:
     """
@@ -22,8 +24,16 @@ class LocationData:
         timezone: str = "auto",
         cached_at: datetime | None = None,
     ):
-        self.latitude = latitude
-        self.longitude = longitude
+        coordinates = Coordinates(latitude=latitude, longitude=longitude)
+        if not isinstance(name, str):
+            raise TypeError("Location name must be a string")
+        if not isinstance(country, str):
+            raise TypeError("Location country must be a string")
+        if not isinstance(timezone, str):
+            raise TypeError("Location timezone must be a string")
+
+        self.latitude = coordinates.latitude
+        self.longitude = coordinates.longitude
         self.name = name
         self.country = country
         self.timezone = timezone
