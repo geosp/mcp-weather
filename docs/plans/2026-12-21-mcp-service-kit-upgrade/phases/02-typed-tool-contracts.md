@@ -14,37 +14,47 @@ approved: null
 
 ## Goal
 
-Both tools return canonical Pydantic models directly so their wire output validates against the
-advertised outputSchema, and failures carry the right structured error code with safe text.
+Both tools return canonical typed models whose wire results validate against their output schemas,
+and every failure path carries the right kit error code with fixed safe text.
 
 ## Tasks
 
 ### 1. Canonical models
 
-- [ ] 2.1 Make feature models canonical: keep shared components in `shared/models.py`, use
-  `Coordinates` in `GeocodingResponse`, update `weather_service.py` and `geocoding_service.py`
-  imports, and make `mcp_weather/models.py` keep `LocationData` and re-export `WeatherResponse`
-  instead of redefining the duplicate classes (R5, D3). Verify: `uv run mypy` passes and an import
-  check confirms `mcp_weather.models.WeatherResponse is mcp_weather.features.hourly_weather.models.WeatherResponse`.
+- [ ] 2.1 Move the validated location field/validator into `LocationRequest` in
+  `shared/models.py`; make `features/hourly_weather/models.py` own `WeatherRequest`,
+  `ForecastRequest`, `CurrentConditions`, `HourlyForecast`, `WeatherResponse`;
+  `features/geocoding/models.py` own `GeocodingRequest(LocationRequest)` and
+  `GeocodingResponse` with `Coordinates`; update `weather_service.py` and `geocoding_service.py`
+  imports; make `mcp_weather/models.py` keep `LocationData` and re-export every previously public
+  model name (`Measurement`, `WindData`, `Coordinates`, `LocationInfo`, `WeatherRequest`,
+  `ForecastRequest`, `CurrentConditions`, `HourlyForecast`, `WeatherResponse`) (R5, D3). Verify:
+  `uv run mypy` and `uv run pytest tests/test_weather_service.py tests/test_geocoding_service.py`
+  pass, and an import check shows `mcp_weather.models.WeatherResponse is mcp_weather.features.hourly_weather.models.WeatherResponse`.
 
 - [ ] 2.2 Change `get_hourly_weather` to return `WeatherResponse` and `geocode_location` to return
-  `GeocodingResponse` directly, without `model_dump()` or a manual dict; update the feature
-  `instructions.md` return descriptions (R5, D4). Verify: `uv run mypy` passes and the handlers'
-  return annotations are the canonical models.
+  `GeocodingResponse` directly: validate through `WeatherRequest`/`GeocodingRequest`, map
+  `LocationData` to `GeocodingResponse` (with `Coordinates`), remove `model_dump()` and manual
+  dicts, and update feature `instructions.md` return sections (R5, D4). Verify: `uv run mypy`
+  passes and the handlers' annotations are the canonical models.
 
-### 2. Error mapping
+### 2. Error mapping and contract tests
 
-- [ ] 2.3 Convert request validation failures in the tool handlers to `ToolError` with fixed safe
-  messages and no explicit `__cause__`; replace provider `ToolError` messages that interpolate
-  the raw location or upstream response text with fixed messages, keeping detail in logs (R6, D4).
-  Verify: a focused test calls each path and gets `tool_error` with no raw input or response text.
+- [ ] 2.3 In both handlers catch request-model `ValidationError` and raise `ToolError` with fixed
+  safe messages (`"Invalid location"`) and `from None`; in `weather_service.py` and
+  `geocoding_service.py` replace provider messages that quote raw location or upstream text with
+  fixed messages and remove `from e` (`from None`) so they classify as `tool_error`; keep
+  diagnostics in logs (R6, D4). Verify: focused tests call both tools with invalid and failing
+  upstream paths and assert codes and fixed messages.
 
-- [ ] 2.4 Add `pytest-asyncio` to `[dependency-groups].dev` and set `asyncio_mode = "auto"` in
-  pytest options, then add `tests/test_contract.py` using the in-process FastMCP client with
-  monkeypatched service methods for eager listing, dynamic discovery via `search_tools`/`call_tool`,
-  typed outputSchema validation for both tools, unchanged field names, and the error codes
-  `invalid_arguments`, `tool_error`, and `internal_error` (R5, R6, D6). Verify:
-  `uv lock` check and `uv run pytest tests/test_contract.py`.
+- [ ] 2.4 Add `pytest-asyncio` to `[dependency-groups].dev` and `asyncio_mode = "auto"` to pytest
+  options; add `tests/test_contract.py` using the in-process FastMCP client with monkeypatched
+  service methods for eager listing, dynamic discovery through `search_tools`/`call_tool`, typed
+  outputSchema validation and field names for both tools, and error codes: missing/non-string
+  argument → `invalid_arguments`; empty/whitespace/over-100-character location for both tools,
+  geocoder miss, and upstream failure → `tool_error` with fixed messages; unexpected exception →
+  `internal_error` with generic bounded text (R5, R6, D6, R7). Verify:
+  `uvx --from uv==0.13.5 uv lock --check`, `uv lock`, and `uv run pytest tests/test_contract.py`.
 
 ## Rollout
 
