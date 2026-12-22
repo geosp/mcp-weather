@@ -21,7 +21,7 @@ contract, and the project is ready for the owner's v0.4.0 release.
 
 ### 1. Remaining tests
 
-- [ ] 3.1 Add offline cache tests for `WeatherMCPService._create_cache()` memory/none backends,
+- [x] 3.1 Add offline cache tests for `WeatherMCPService._create_cache()` memory/none backends,
   geocoding cache hit/miss with a monkeypatched geocoder, `LocationData` round-trip and legacy dict
   missing `cached_at`, and `WEATHER_CACHE_BACKEND` env coverage (R7, D6). Add a suite-wide outbound
   HTTP guard in `tests/conftest.py` that patches the imported `ClientSession` names in
