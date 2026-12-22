@@ -1,9 +1,9 @@
 ---
 phase: 3
 title: Tests, docs, and release readiness
-status: approved
-branch: null
-base: null
+status: in-progress
+branch: feat/3-tests-docs-release
+base: 7ce43d3718f5ac1963b22b70e726aa3509bc9eea
 delivers: [R7, R8]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 impl_review: { status: none, rounds: 0, last: null }
