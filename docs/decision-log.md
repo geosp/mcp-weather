@@ -9,3 +9,7 @@ Decisions about constraints, interfaces, tooling and process that are not record
 | 2026-12-21 | Setup commits use the repository's existing Git configuration | Adoption doesn't change who commits or how |
 | 2026-12-21 | Agent harnesses: Claude Code, Codex CLI, GitHub Copilot (`ENABLED_HARNESSES` in `.agents/sync_agents.py`) | Owner's choice. Adding a harness is a one-line change plus the tooling table in `AGENTS.md`. |
 | 2026-12-21 | The Claude Code deny list (`.claude/settings.json`) arrived in the first pull request of the adoption, before any other agent tooling | Guardrails exist before any agent works in the repository |
+| 2026-12-21 | `LocationData` lives in `mcp_weather/location_data.py` and is re-exported from `mcp_weather/models.py` | Avoids import cycles while preserving existing imports |
+| 2026-12-21 | Provider failure branches map to fixed service-unavailable `ToolError` messages with `from None`; handlers catch `pydantic.ValidationError` only around request construction | Keeps kit error classification deterministic and avoids leaking upstream text |
+| 2026-12-21 | Contract tests run through `WeatherMCPServer.create_mcp_app()` and an autouse guard blocks outbound HTTP with a `BaseException` sentinel | Exercises kit middleware and keeps the suite offline deterministic |
+| 2026-12-21 | Release examples use v0.4.0; pre-v0.4.0 tags are not paired with the new no-auth launch paths | Old tags predate kit v0.4.1; the owner tags v0.4.0 after merge |

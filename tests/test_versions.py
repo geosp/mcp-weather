@@ -22,3 +22,7 @@ def test_pyproject_pins_kit_v0_4_1_and_keeps_redis_extra() -> None:
     redis = pyproject["project"]["optional-dependencies"]["redis"]
     assert "mcp-service-kit @ git+https://github.com/geosp/mcp-service-kit@v0.4.1" in deps
     assert "mcp-service-kit[redis] @ git+https://github.com/geosp/mcp-service-kit@v0.4.1" in redis
+
+
+def test_mcp_weather_version() -> None:
+    assert metadata.version("mcp-weather") == "0.4.0"

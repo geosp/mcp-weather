@@ -98,3 +98,29 @@ Reviewers: contract ✅ · failure ✅ · scope ✅ (run sequentially in fresh c
 | IR2-9 | Nits | all | ForecastRequest example lost; instructions omitted geocoding-unavailable message; jsonschema not declared; test helper duplication; provider raises without literal `from None` | fixed: ForecastRequest example restored, instructions updated, `jsonschema` added to dev deps; helper duplication deferred to phase 03 task 3.1 conftest; provider raises have `__cause__ is None` (verified by tests) |
 
 All Blocker/Major findings are fixed; phase 02 implementation review passes.
+
+## 2026-12-21 · impl-review · phase 03 · round 1 · changes-requested
+Diff base: `7ce43d3718f5ac1963b22b70e726aa3509bc9eea`; reviewed `554e100` (fix commit `0fa4874` reviewed after fixes)
+Reviewers: contract ✅ · failure ✅ (no findings) · scope ✅ (run sequentially in fresh contexts)
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| IR3-1 | Minor | contract, scope | Guard self-test covered only one of three patched ClientSession bindings; no standalone stub-success self-test | fixed: parametrized over all three module bindings; contract suite runs under the autouse guard; guard now raises a BaseException sentinel so error normalization cannot swallow it |
+| IR3-2 | Minor | contract | R8 docs/client promises were manual-only and not pinned by tests | fixed: `tests/test_docs.py` scans launch docs for stale `/mcp/`, MIT, Dictionary and checks interface terms; `tests/test_client.py` tests parser default URL, `structuredContent`, and structured-error rendering |
+| IR3-3 | Minor | contract, scope | README `.env` sample set `MCP_PORT=3000` while Compose host default is 3001 | fixed: sample comments out `MCP_PORT` with Compose host-port note |
+| IR3-4 | Minor | scope | Cache expiry wording promised 30 days with no implementing expiry mechanism | fixed: feature instructions now state caching behavior without a false expiry promise |
+| IR3-5 | Minor | scope | Memory cache max-entries/namespace wiring from `_create_cache()` was unverified | fixed: added `CacheConfig(max_entries=1)` eviction test; namespace uses the configured default collection |
+| IR3-6 | Minor | scope | Guard assertion (`AssertionError` subclass of Exception) could be swallowed by kit error normalization in wire tests | fixed: guard raises `OutboundHttpBlockedError(BaseException)` and self-tests it |
+| IR3-7 | Minors/Nits | contract, scope | Legacy cache dict only tested at serialization scope; uv version mismatch in demo record; docs collective coverage; stub duplication | fixed: legacy dict read-path cache hit test added; demo record notes uv 0.13.5 lock and 0.9.4 runtime; QUICKSTART mentions typed output/error codes; stub duplication accepted (distinct cache branches) |
+
+All Blocker/Major findings are fixed; phase 03 implementation review passes.
+
+## 2026-12-21 · ADR review
+
+ADRs in force reviewed: none (no ADRs existed).
+ADRs created:
+- `docs/adrs/0001-eager-tool-discovery-default.md` — eager discovery default and env override boundary.
+- `docs/adrs/0002-typed-tool-outputs-and-structured-errors.md` — canonical typed outputs and kit error contract.
+- `docs/adrs/0003-auth-less-http-behind-gateway.md` — explicit no-auth HTTP behind gateway protection.
+
+Not recorded as ADRs: D1 (dependency pin), D3 compatibility re-export mechanics, D6 test-suite guard details, and D7 release/license correction; these are tactical or already captured in ADR-0002 and the project decision log.
