@@ -29,7 +29,7 @@ via `MCP_TOOL_DISCOVERY`, and targets `/mcp`.
 
 ### 2. Server configuration
 
-- [ ] 1.2 Add `WeatherServerConfig(BaseServerConfig)` in `mcp_weather/config.py` with
+- [x] 1.2 Add `WeatherServerConfig(BaseServerConfig)` in `mcp_weather/config.py` with
   `tool_discovery` defaulting to `eager`; use it for `AppConfig.server`; add `tests/test_config.py`
   covering the eager default plus `MCP_TOOL_DISCOVERY=dynamic` and `--tool-discovery dynamic` via
   `apply_cli_args_to_environment` (R2, D2, R7). Verify: `uv run pytest tests/test_config.py`.
