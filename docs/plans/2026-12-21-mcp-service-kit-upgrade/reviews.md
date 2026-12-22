@@ -80,3 +80,21 @@ Reviewers: contract ✅ · failure ✅ · scope ✅ (run sequentially in fresh c
 | IR1-8 | Nit | all | Pointless `app is not None` assertions; packaging import transitively from pytest; module/README docs assigned to phase 03; extra env isolation | fixed/removed assertions, env fixture added; packaging accepted via pytest; doc items deferred to phase 03 tasks 3.3/3.4 |
 
 All Blocker/Major findings are fixed; phase 01 implementation review passes.
+
+## 2026-12-21 · impl-review · phase 02 · round 1 · changes-requested
+Diff base: `e9d095d2564e6a5fc75a6d1f243952713dd48d72`; reviewed `1b8fdae` (fix commit `6a20435` reviewed after fixes)
+Reviewers: contract ✅ · failure ✅ · scope ✅ (run sequentially in fresh contexts)
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| IR2-1 | Major | contract, failure, scope | Broad `except ValidationError` wrapped service calls and response construction, mapping malformed upstream/cache data to `tool_error` "Invalid location" instead of `internal_error` | fixed: both handlers validate the request model in a narrow try/except before the handler body; tests cover bad `LocationData` coordinates and service `ValidationError` mapping to `internal_error` |
+| IR2-2 | Minor | contract, failure, scope | Dynamic mode coverage omitted `geocode_location` | fixed: `tests/test_contract.py::test_dynamic_call_tool_supports_geocode_location` validates fields |
+| IR2-3 | Minor | contract, failure, scope | Wire error contracts were weather-only for `invalid_arguments`, upstream failure, and unexpected exceptions | fixed: parametrized over both tools in `tests/test_contract.py` |
+| IR2-4 | Minor | contract | Re-export identity of `mcp_weather.models` was not pinned | fixed: `test_compat_models_reexports_are_canonical` |
+| IR2-5 | Minor | contract, failure | Internal-error wire test did not assert generic bounded text | fixed: generic message prefix/suffix and length asserted |
+| IR2-6 | Minor | failure | Malformed/poisoned geocoding cache entries repeated failures forever | fixed: `get_location_coordinates` validates cached entries, deletes malformed keys, re-geocodes; test added |
+| IR2-7 | Minor | contract, scope | Duplicate location validation in `WeatherService._validate_location` vs `LocationRequest` | accepted: kept for direct service callers; request models validate MCP requests |
+| IR2-8 | Minor | contract, scope | LocationData moved to `mcp_weather/location_data.py` although D3 names `mcp_weather/models.py` | accepted: `mcp_weather.models` re-exports `LocationData`; public imports preserved |
+| IR2-9 | Nits | all | ForecastRequest example lost; instructions omitted geocoding-unavailable message; jsonschema not declared; test helper duplication; provider raises without literal `from None` | fixed: ForecastRequest example restored, instructions updated, `jsonschema` added to dev deps; helper duplication deferred to phase 03 task 3.1 conftest; provider raises have `__cause__ is None` (verified by tests) |
+
+All Blocker/Major findings are fixed; phase 02 implementation review passes.
