@@ -47,8 +47,8 @@ and every failure path carries the right kit error code with fixed safe text.
   `ToolError` with `"Weather service unavailable"`, `"Geocoding service unavailable"`, or
   `"Location not found"` and `from None`; let unexpected exceptions (including malformed provider
   records) propagate for kit `internal_error`; keep diagnostics in logs (R6, D4). Verify: focused
-  tests call both tools with invalid input and failing upstream paths, including timeouts, and assert
-  codes/messages.
+  provider tests cover invalid input, network/timeout failures, and unexpected exceptions with fixed
+  `ToolError` messages; contract tests cover wire codes/messages for both tools.
 
 - [x] 2.4 Add `pytest-asyncio` to `[dependency-groups].dev` and `asyncio_mode = "auto"` to pytest
   options; relock with `uvx --from uv==0.13.5 uv lock`. Add `tests/test_contract.py` building apps

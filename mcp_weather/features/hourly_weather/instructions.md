@@ -54,6 +54,7 @@ Returns:
 
 Raises:
     ToolError: "Invalid location" when location is empty, whitespace-only, or over 100 characters; "Location not found", "Geocoding service unavailable", or "Weather service unavailable" for provider failures
+    Malformed provider records are unexpected errors and return internal_error.
 
 Example Usage (in AI conversation):
     User: "What's the weather like in Tallahassee?"

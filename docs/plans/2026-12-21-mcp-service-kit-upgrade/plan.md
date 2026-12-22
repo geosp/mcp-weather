@@ -129,6 +129,7 @@ on kit normalization and become `internal_error`.
 - **Given** a geocoder miss, **when** `geocode_location` is called, **then** `isError` is true, `error.code` is `tool_error`, and the message is `"Location not found"`.
 - **Given** an upstream Open-Meteo failure, **when** either tool is called, **then** `isError` is true, `error.code` is `tool_error`, and the message is `"Geocoding service unavailable"` or `"Weather service unavailable"` with no upstream response body.
 - **Given** an unexpected handler exception, **when** the wire call fails, **then** `isError` is true, `error.code` is `internal_error`, and the message is the kit's generic bounded text with no exception text or traceback.
+- **Given** a malformed upstream Open-Meteo payload that fails record or response validation, **when** either tool is called, **then** `isError` is true and `error.code` is `internal_error` (the unexpected-error path in D4).
 
 ### R7 · New behavior is covered by offline deterministic tests
 
@@ -245,9 +246,9 @@ compose with `MCP_WEATHER_VERSION` unset runs the checkout, and the Kubernetes m
 `uvx --from git+https://github.com/geosp/mcp-weather` from the default branch (their image tag is
 the runner image `ghcr.io/geosp/mcp-weather:master`). Do not set `MCP_WEATHER_VERSION` to a
 pre-v0.4.0 tag. Once PR #4 merges, the owner tags `v0.4.0` and lets the existing Docker workflow
-publish. PR #4 already updates release examples/comments in docs to `v0.4.0` (compose/README only;
-the Kubernetes manifests stay on the default branch); operators pin deployment image/tag
-references if they choose to. No cache migration is required: the geocoding cache dict shape is
+publish; the `v0.4.0` tag and image do not exist until that tag and publish complete. PR #4 already
+updates release examples/comments in docs and compose to `v0.4.0` (the Kubernetes manifests stay on
+the default branch); operators pin deployment image/tag references if they choose to. No cache migration is required: the geocoding cache dict shape is
 unchanged and no response-caching middleware is added. Rollback: revert PR #4's merge commit with a
 PR behind `ci-ok`, and redeploy the previous `MCP_WEATHER_VERSION`/image/tag references an operator
 had set.
@@ -283,4 +284,4 @@ had set.
 
 ## Decision log
 
-- 2026-12-22 — External review correction: validate complete `LocationData` records before cache reads/writes, classify provider `TimeoutError` with `ClientError` as fixed `tool_error` service-unavailable, consolidate redundant contract tests, and align rollout with delivery through PR #4.
+- 2026-12-22 — External review correction: validate complete `LocationData` records before cache reads/writes, classify provider `TimeoutError` with `ClientError` as fixed `tool_error` service-unavailable, keep malformed provider payloads as unexpected `internal_error`, consolidate redundant contract tests, and align rollout with delivery through PR #4.
