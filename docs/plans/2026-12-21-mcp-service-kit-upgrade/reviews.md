@@ -29,3 +29,37 @@ Raw reports: `docs/reviews/2026-12-21-mcp-service-kit-upgrade/raw/design-review-
 | F19 | Nit | fresh reader, codebase fit, zoom out | `rg /mcp` matched `/mcp/`; compose comment URL; run-server flag order; mypy does not check `tools/`; notes test count; optional-dev pytest-asyncio duplication; AGENTS status line; `.vscode` flags wording | fixed: phase 01 task 1.4, phase 03 tasks 3.2/3.5, notes d6; `run-server.sh` defaults before `"$@"`; `tests/test_versions.py` covers metadata |
 
 All Blocker/Major findings are fixed in the revised plan; round 2 reruns the three lenses that raised them.
+
+## 2026-12-21 · design-review · plan · round 2 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ · zoom out ✅ (run sequentially in fresh contexts)
+
+Commit reviewed: `7f872fd` (fresh reader reviewed `e5ea6d2`)
+Raw reports: `docs/reviews/2026-12-21-mcp-service-kit-upgrade/raw/design-review-02-fresh-reader.md`, `design-review-02-codebase-fit.md`, `design-review-02-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| F20 | Major | fresh reader | Summary omitted rollout/image compatibility hazard and delivery scope | fixed: Summary states v0.4.0, Unlicense correction, docs/client updates, risks |
+| F21 | Major | fresh reader | Gateway/network protection had no mechanism or check | fixed: D5, Assumptions, R4 loopback default, phase 03 localhost smoke |
+| F22 | Major | fresh reader | Pre-tag images and `MCP_WEATHER_VERSION` handling were vague | fixed: launch paths no longer pass `--tool-discovery`; Rollout specifies unset/tag/default-branch behavior and PR rollback |
+| F23 | Major | fresh reader | Launch paths hardcoded `--tool-discovery eager`, conflicting with env/CLI override precedence | fixed: R4/D2/phase 01 task 1.4 remove CLI flag; set `MCP_TOOL_DISCOVERY` env default |
+| F24 | Major | fresh reader | No mechanism named for unexpected handler exceptions becoming `internal_error` | fixed: R6/D4/notes d4 state kit normalization handles uncaught exceptions |
+| F25 | Major | codebase fit, zoom out | Provider-level failure branches were not exercised by tests; service mocks could hide `from e` and unsafe messages | fixed: D6/notes d6 and new phase 02 task 2.5; task 2.3 maps every provider branch and removes causes |
+| F26 | Major | codebase fit | Contract tests could build a bare FastMCP server lacking kit middleware | fixed: D6/notes d6/phase 02 task 2.4 require `WeatherMCPServer.create_mcp_app()` |
+| F27 | Minor | codebase fit, zoom out | Generic provider messages `"Weather service error"`/`"Geocoding service error"` not mapped to fixed messages | fixed: D4/notes d4/phase 02 task 2.3 map every provider failure to unavailable messages |
+| F28 | Minor | codebase fit, zoom out | `.vscode/mcp.json` missing from task edits and `--no-auth` scope ambiguous | fixed: R4/phase 01 task 1.4 treat it as URL-only and require updates |
+| F29 | Minor | codebase fit, zoom out | Stale launch guidance in `examples/README.md`, module/client docstrings, `README.md` v0.1.0, ports 3000 vs 3001, missing `/mcp`, setup-dev unpinned fastmcp | fixed: Terms launch docs, R8, phase 03 tasks 3.2–3.3 and checks |
+| F30 | Minor | codebase fit, zoom out | Lock ordering (`uv lock --check` before lock) and missing relock after version bump | fixed: phase 02 task 2.4 and phase 03 task 3.4 use `uvx --from uv==0.13.5 uv lock` before checks |
+| F31 | Minor | codebase fit, zoom out | Cache compatibility lacked `LocationData` legacy-shape tests and env coverage | fixed: phase 03 task 3.1 and notes d6 |
+| F32 | Minor | codebase fit, zoom out | Outbound guard could break geocoding's session construction if it patched construction | fixed: D6/notes d6/phase 03 task 3.1 block only request methods and self-test both paths |
+| F33 | Minor | codebase fit, zoom out | R4 had manual checks only while Risks claimed tests | fixed: R7/phase 01 task 1.4 add `tests/test_launch_paths.py` |
+| F34 | Minor | zoom out | D5 and R4 disagreed on Kubernetes auth env vs flag | fixed: D5/R4 unify on `--no-auth` for launch paths; env path tested separately |
+| F35 | Minor | zoom out | Post-tag reference updates and rollback were not concrete | fixed: Rollout & rollback name `MCP_WEATHER_VERSION`, default branch, PR-based revert and image/tag rollback |
+| F36 | Minor | zoom out | Handler `ValidationError` could be confused with FastMCP's | fixed: D4/notes d4/phase 02 task 2.3 specify `pydantic.ValidationError` and replacing the old `except ValueError` |
+| F37 | Minor | fresh reader | Safe message values/taxonomy and model role definitions missing | fixed: D4/R6/Terms list fixed messages and model roles |
+| F38 | Nits | all | Duplicate geocoding model path, notes wording, AGENTS status line, `.vscode` comment, launch-doc list, cache wording | fixed: notes d3/d6, R7/R8, phase 03 tasks 3.2/3.3/3.5 |
+
+All Blocker/Major findings are fixed; design review passes.
+
+## 2026-12-21 · approved · plan
+
+Design review passed (round 2); plan and its three phases are approved.

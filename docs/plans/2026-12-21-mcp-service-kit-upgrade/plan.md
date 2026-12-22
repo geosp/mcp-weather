@@ -1,12 +1,12 @@
 ---
 title: Upgrade mcp-service-kit to v0.4.1
-status: draft
+status: approved
 created: 2026-12-21
 updated: 2026-12-21
 risk: rigorous
 triggers: [migration, public-contract, security]
-design_review: { status: none, rounds: 0, last: null }
-approved: null
+design_review: { status: passed, rounds: 2, last: 2026-12-21 }
+approved: 2026-12-21
 adr_review: null
 ---
 
@@ -76,10 +76,10 @@ and caps FastMCP at `>=4.1.3,<4.3`.
   `auth_enabled`, and `tool_discovery`.
 - **model roles**: `LocationData` is the geocoding result/cache record; `WeatherResponse` is the
   weather tool result; `GeocodingResponse` is the geocode tool result; `LocationRequest` is the
-  shared validated location base for `WeatherRequest` (weather) and `GeocodingRequest` (geocode);
-  component names mirror the JSON fields.
-- **launch docs**: `README.md`, `QUICKSTART.md`, feature `instructions.md` files,
-  `tools/test_weather_mcp_client.py`, `test-mcp.sh`, `setup-dev.sh`, and Kubernetes READMEs.
+  shared validated location base for `WeatherRequest` (weather) and `GeocodingRequest` (geocode).
+- **launch docs**: `README.md`, `QUICKSTART.md`, `examples/README.md`, feature `instructions.md`
+  files, `tools/test_weather_mcp_client.py`, `test-mcp.sh`, `setup-dev.sh`, module docstrings in
+  `mcp_weather/server.py` and `mcp_weather/__init__.py`, and Kubernetes READMEs.
 
 ## Requirements
 
@@ -135,7 +135,7 @@ on kit normalization and become `internal_error`.
 The suite runs offline and covers every guaranteed behavior, plus cache compatibility while models
 consolidate.
 - **Given** the test suite, **when** it runs with an outbound HTTP guard, **then** every test passes and no outbound connection is attempted.
-- **Given** the upgraded behavior, **when** the suite runs, **then** it covers package versions (R1), config defaults and CLI/env overrides (R2), HTTP auth refusal/no-auth/env disabling (R3), typed outputs and field names (R5), error codes (R6), and memory/none cache paths.
+- **Given** the upgraded behavior, **when** the suite runs, **then** it covers package versions (R1), config defaults and CLI/env overrides (R2), HTTP auth refusal/no-auth/env disabling (R3), launch-path flags/URLs/env (R4), typed outputs and field names (R5), error codes (R6), and memory/none cache paths.
 - **Given** a clean checkout, **when** the phase 03 manual smoke check runs, **then** HTTP startup refuses without `--no-auth`, starts with `--no-auth` at `/mcp`, and the client script reaches it.
 
 ### R8 · Docs and client tools match the upgraded interface
@@ -175,30 +175,35 @@ duplicates (mypy mismatch). Details: notes.md#d3
 
 ### D4 · Return typed models and control error causes
 
-Handlers validate request models and raise `ToolError` with fixed messages and `from None`
-(`__cause__` is `None`); provider services do the same while logging the diagnostic. FastMCP
-signature validation produces `invalid_arguments`; request-model and provider failures produce
-`tool_error`; uncaught exceptions propagate to kit normalization, which produces `internal_error`
-with generic bounded text. Fixed messages: `"Invalid location"`, `"Location not found"`,
-`"Geocoding service unavailable"`, `"Weather service unavailable"`. Rejected: dict outputs (no
-validation) and `raise ... from` causes (kit maps them to `internal_error`). Details: notes.md#d4
+Handlers validate request models and catch `pydantic.ValidationError` (not FastMCP's
+`ValidationError`), then raise `ToolError` with fixed messages and `from None` (`__cause__` is
+`None`). Provider services raise `ToolError` with fixed messages and `from None` for `ClientError`,
+non-200 responses, and not-found results, while unexpected exceptions propagate to kit
+normalization for `internal_error`. FastMCP signature validation produces `invalid_arguments`.
+Fixed messages: `"Invalid location"`, `"Location not found"`, `"Geocoding service unavailable"`,
+`"Weather service unavailable"`; every provider failure branch uses its service-unavailable
+message. Rejected: dict outputs (no validation) and `raise ... from` causes (kit maps them to
+`internal_error`). Details: notes.md#d4
 
-### D5 · Keep HTTP auth-less behind the gateway
+### D5 · ### D5 · Keep HTTP auth-less behind the gateway
 
-The server defines no auth provider; every HTTP launch path passes `--no-auth` or sets
-`MCP_AUTH_ENABLED=false` in Kubernetes env, while `BaseServerConfig` keeps `auth_enabled=True` so a
-missing flag fails fast. Gateway protection is an operator assumption: compose keeps its
-`127.0.0.1` publish default, Kubernetes examples sit behind the cluster gateway, and the phase 03
-smoke check binds to localhost. Rejected: defaulting auth off (silently exposes HTTP) and adding JWT/Authentik (out
-of scope; gateway handles identity). Details: notes.md#d5
+The server defines no auth provider; every HTTP launch path passes `--no-auth`, while
+`MCP_AUTH_ENABLED=false` also works for env-driven runs and is tested; `BaseServerConfig` keeps
+`auth_enabled=True` so a missing flag fails fast. Gateway protection is an operator assumption:
+compose keeps its `127.0.0.1` publish default, Kubernetes examples sit behind the cluster gateway,
+and the phase 03 smoke check binds to localhost. Rejected: defaulting auth off (silently exposes
+HTTP) and adding JWT/Authentik (out of scope; gateway handles identity). Details: notes.md#d5
 
-### D6 · Offline tool tests through the in-process FastMCP client
+### D6 · ### D6 · Offline tool tests through the in-process FastMCP client
 
-Use the FastMCP in-process client with monkeypatched service methods and a guard that patches the
-imported `ClientSession` bindings in `weather_service.py`, `geocoding_service.py`, and
-`features/geocoding/tool.py` (plus a self-test proving the guard fires); add `pytest-asyncio` to
-the dev dependency group and `asyncio_mode = "auto"`. Rejected: live Open-Meteo calls (flaky),
-external mock server (extra moving parts). Details: notes.md#d6
+Build test apps with `WeatherMCPServer.create_mcp_app()` so kit middleware (output validation,
+discovery, error normalization) runs; monkeypatch service methods for wire contract tests, and add
+provider-level tests with a fake aiohttp session/response for upstream branches. The outbound guard
+patches the imported `ClientSession` bindings in `weather_service.py`, `geocoding_service.py`, and
+`features/geocoding/tool.py` to block only outbound request methods (session construction/context
+stays allowed) and includes a self-test; add `pytest-asyncio` to the dev dependency group and
+`asyncio_mode = "auto"`. Rejected: live Open-Meteo calls (flaky), bare FastMCP servers (no kit
+middleware), external mock server (extra moving parts). Details: notes.md#d6
 
 ### D7 · Bump version to 0.4.0 and correct the license statement
 
@@ -231,15 +236,19 @@ sync with the kit upgrade). The tag and publish stay owner-only.
   the expanded launch-docs list are updated in phase 03.
 
 ## Rollout & rollback
+## Rollout & rollback
 
 Order: phase 01 → phase 02 → phase 03 PRs, each behind `ci-ok`. During the pre-tag window, compose
-with `MCP_WEATHER_VERSION` unset runs the checkout (kit v0.4.1 after phase 01), and the Kubernetes
-manifests run `uvx --from git+https://github.com/geosp/mcp-weather` from the default branch; do not
-set `MCP_WEATHER_VERSION` to a pre-v0.4.0 tag. After the last phase merges, the owner tags `v0.4.0`
-and lets the existing Docker workflow publish the image; update deployment image/tag references to
-`v0.4.0` then. No cache migration is required: the geocoding cache dict shape is unchanged and no
-response-caching middleware is added. Rollback: revert the three phase merge commits together and
-redeploy the previous `MCP_WEATHER_VERSION`/image references.
+with `MCP_WEATHER_VERSION` unset runs the checkout, and the Kubernetes manifests run
+`uvx --from git+https://github.com/geosp/mcp-weather` from the default branch (their image tag is
+the runner image `ghcr.io/geosp/mcp-weather:master`). Do not set `MCP_WEATHER_VERSION` to a
+pre-v0.4.0 tag. After the last phase merges, the owner tags `v0.4.0` and lets the existing Docker
+workflow publish; update release examples/comments in docs to `v0.4.0` (compose/README only; the
+Kubernetes manifests stay on the default branch) and pin deployment image/tag references if an
+operator chooses to. No cache migration is required: the geocoding cache dict shape is unchanged
+and no response-caching middleware is added. Rollback: revert the three phase merge commits
+together through PRs with `ci-ok`, and redeploy the previous `MCP_WEATHER_VERSION`/image/tag
+references an operator had set.
 
 ## Open questions
 
@@ -267,7 +276,7 @@ redeploy the previous `MCP_WEATHER_VERSION`/image references.
 | Phase | Title | Status | Tasks |
 | --- | --- | --- | --- |
 | 01 | Kit upgrade and transport settings | draft | 0/4 |
-| 02 | Typed tool contracts and error envelopes | draft | 0/4 |
+| 02 | Typed tool contracts and error envelopes | draft | 0/5 |
 | 03 | Tests, docs, and release readiness | draft | 0/5 |
 
 ## Decision log

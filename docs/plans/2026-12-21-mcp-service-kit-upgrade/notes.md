@@ -5,9 +5,9 @@
 mcp-service-kit v0.4.1 is the latest tag (`main` at the same commit, `23ee415`) and supports
 Python 3.11+. Its v0.1.0 → v0.4.1 changes include:
 
-- HTTP with no auth provider refuses startup unless `--no-auth` / `MCP_AUTH_ENABLED=false`.
+- HTTP with no auth provider refuses startup unless `--no-auth` / `MCP_AUTH_ENABLED=false` is set.
 - MCP is served at FastMCP's default streamable HTTP path `/mcp` (no trailing slash); kit 0.4.1's
-  `http_endpoint_url()` reports it. The server sets no custom path.
+  `http_endpoint_url()` reports it.
 - Progressive discovery is the default; `--tool-discovery eager` / `MCP_TOOL_DISCOVERY=eager`
   restores a direct tool list.
 - Typed tools are validated server-side against `outputSchema`; FastMCP is capped at
@@ -39,8 +39,8 @@ Current duplicates:
 - `mcp_weather/features/hourly_weather/models.py`: `WeatherRequest`, `CurrentConditions`,
   `HourlyForecast`, `WeatherResponse` (components imported from `shared/models.py`).
 - `mcp_weather/shared/models.py`: `Measurement`, `WindData`, `Coordinates`.
-- `mcp_weather/features/geocoding/models.py` and `features/geocoding/models.py`: `GeocodingRequest`
-  with an unconstrained `location: str` and `GeocodingResponse` with `coordinates: dict[str, float]`.
+- `mcp_weather/features/geocoding/models.py`: `GeocodingRequest` with an unconstrained
+  `location: str` and `GeocodingResponse` with `coordinates: dict[str, float]`.
 
 `WeatherService` imports from `mcp_weather.models`; `GeocodingService` imports `LocationData` from
 `mcp_weather.models`; `tests/test_weather_service.py` imports `CurrentConditions` and
@@ -61,64 +61,82 @@ Target layout:
   re-exports of every name that was previously public (`Measurement`, `WindData`, `Coordinates`,
   `LocationInfo`, `WeatherRequest`, `ForecastRequest`, `CurrentConditions`, `HourlyForecast`,
   `WeatherResponse`). Internal imports may use the canonical modules; `tests/test_weather_service.py`
-  may keep its imports or switch to the feature module.
+  may keep its imports or switch them.
 
 ## d4
 
 Kit 0.4.1 classification in `src/mcp_service_kit/errors.py`:
 
-- `fastmcp.exceptions.ValidationError` (FastMCP input-schema failure, e.g. missing `location` or a
-  non-string) → `invalid_arguments`.
+- `fastmcp.exceptions.ValidationError` on a tool's input schema (missing `location`, non-string, etc.)
+  → `invalid_arguments`.
 - `ToolError` with `__cause__ is None` → `tool_error`.
 - `ToolError` raised from another exception follows the safe-wrapper checks and otherwise becomes
-  `internal_error`; `raise ... from e` on provider paths (`weather_service.py`, `geocoding_service.py`)
-  therefore must change to `raise ... from None`, keeping `logger.*` detail server-side.
+  `internal_error`; `raise ... from e` on provider paths (`weather_service.py`,
+  `geocoding_service.py`) therefore changes to `raise ... from None`, with `logger.*` detail kept
+  server-side.
 - Unexpected exceptions → `internal_error` with fixed bounded text; raw exception text never goes on
   the wire.
 - Output not matching a typed tool's `outputSchema` → `output_validation_failed`.
 
 Both handlers validate location through their request models (empty/whitespace/over-100-character
 locations raise `ValidationError`; `geocode_location` currently does not construct a request model
-and must start doing so). Handlers catch `ValidationError` and raise `ToolError("Invalid location")`
-with `from None`. Provider failures use fixed messages: `"Location not found"`,
-`"Geocoding service unavailable"`, `"Weather service unavailable"`; current services interpolate
-location or upstream body text. Tools return `WeatherResponse` and `GeocodingResponse` directly,
-not dicts; `geocode_location` maps `LocationData` into `GeocodingResponse`.
+and must start doing so). Handlers catch `pydantic.ValidationError` (not FastMCP's `ValidationError`);
+`pydantic.ValidationError` subclasses `ValueError`, so the old `except ValueError` branch must be
+replaced/ordered so request validation is caught and re-raised as `ToolError("Invalid location")`
+with `from None`. Provider services raise `ToolError` with fixed messages: `"Location not found"`,
+`"Geocoding service unavailable"`, `"Weather service unavailable"`, all with `from None`; every
+provider failure branch uses its service-unavailable message for `ClientError`, non-200 responses,
+and other handled failures (current code interpolates location or upstream body text and uses
+`"Weather service error"`/`"Geocoding service error"`). Unexpected non-`ClientError` exceptions
+propagate to kit normalization rather than being converted. Tools return `WeatherResponse` and
+`GeocodingResponse` directly, not dicts; `geocode_location` maps `LocationData` into
+`GeocodingResponse`.
 
 ## d5
 
 `WeatherMCPServer` defines no `create_auth_provider()`. In kit 0.4.1 `create_mcp_app()` raises
-`ValueError` when `transport == "http"` and `auth_enabled` is true with no provider; `run()` logs
-the error and exits 1. `BaseServerConfig(auth_enabled=True)` remains the default. The repository
+`ValueError` when `transport == "http"` and `auth_enabled` is true with no provider; `run()` logs the
+error and exits 1. `BaseServerConfig(auth_enabled=True)` remains the default. The repository
 documents gateway/network protection and has no Authentik/identity code since `8547d51`.
 
 Current launch paths needing updates: `compose.yaml` command (host port 3001, container 3000);
-`run-server.sh`; args in `examples/kubernetes/manifests/mcp-dynamic/02-deployment.yaml` and
+`run-server.sh`; `examples/kubernetes/manifests/mcp-dynamic/02-deployment.yaml`; args in
 `examples/kubernetes/weather-mcp-mcp.yml`; `.vscode/mcp.json` URL currently ends in `/mcp/`.
-They add `--no-auth` only; `MCP_TOOL_DISCOVERY` env gets an `eager` default in compose and the
-Kubernetes manifests so env/CLI overrides (`dynamic`) still work (no `--tool-discovery` CLI flag).
-Other docs with stale HTTP launch guidance include `setup-dev.sh`, `test-mcp.sh`, and the
-Kubernetes READMEs. `examples/kubernetes/weather-mcp-mcp.yml` also embeds a VS Code config that
-runs HTTP without `--no-auth` and points at a URL without `/mcp`.
+They add `--no-auth` only; `MCP_TOOL_DISCOVERY` env gets `eager` default in compose and Kubernetes
+manifests so env/CLI overrides (`dynamic`) still work (no `--tool-discovery` CLI flag).
+
+Other docs with stale HTTP launch guidance include `setup-dev.sh`, `test-mcp.sh`, `examples/README.md`,
+and the Kubernetes READMEs. `examples/kubernetes/weather-mcp-mcp.yml` also embeds a VS Code config
+that runs HTTP without `--no-auth` and points at a URL without `/mcp`.
 
 ## d6
 
 The current suite has 13 tests in `tests/test_weather_service.py` and
-`tests/test_geocoding_service.py` (helper tests using `NullStore`) plus 41 tests in
-`tests/test_ci_gate.py`: 54 total. `dependency-groups.dev` lacks `pytest-asyncio`; the optional
-`[project.optional-dependencies].dev` has it, but CI installs the dependency group. Add
-`pytest-asyncio` to the group and set `asyncio_mode = "auto"`; the optional dev duplication can
+`tests/test_geocoding_service.py` (helper tests using `NullStore`)
+plus 41 tests in `tests/test_ci_gate.py`: 54 total. `dependency-groups.dev` lacks `pytest-asyncio`;
+the optional `[project.optional-dependencies].dev` has it, but CI installs the dependency group.
+Add `pytest-asyncio` to the group and set `asyncio_mode = "auto"`; the optional dev duplication can
 stay or be trimmed later.
 
-Tool tests build the FastMCP app with `WeatherMCPService.register_mcp_tools()` or the server's
-`create_mcp_app()`, exchange calls through the in-process FastMCP client, and monkeypatch
-`WeatherService.get_weather` / `GeocodingService.get_location_coordinates` to return models or
-raise. To prove no outbound HTTP, patch the imported names actually bound in each module
-(`mcp_weather.weather_service.ClientSession`, `mcp_weather.geocoding_service.ClientSession`,
-`mcp_weather.features.geocoding.tool.ClientSession`) or the fetch sites, plus a self-test that an
-unguarded attempt raises. Contract assertions read only `isError`, `structuredContent`, and
-`outputSchema`.
+Tool contract and provider tests:
+
+- Build test apps through `WeatherMCPServer.create_mcp_app()` (or a test helper using it) so kit
+  output-validation, discovery, and error-normalization middleware run; a bare FastMCP server with
+  `register_mcp_tools()` lacks those and cannot test dynamic discovery or the error envelopes.
+- Monkeypatch `WeatherService.get_weather` / `GeocodingService.get_location_coordinates` for wire
+  contract tests (eager/dynamic listing, typed outputs, wire error codes).
+- Provider-level tests use a fake aiohttp session/response on both services for (a) a non-200
+  response carrying an upstream body, (b) `ClientError`, and (c) an unexpected exception; assert
+  `ToolError.__cause__ is None`, exact fixed safe messages, no raw location/upstream text, and that
+  unexpected exceptions propagate (wire `internal_error`). Do not mock service methods to raise
+  `ToolError` for these provider checks.
+- For no outbound HTTP, patch the imported `ClientSession` names in `weather_service.py`,
+  `geocoding_service.py`, and `features/geocoding/tool.py` so they block outbound request methods
+  (`get`/`_request`) while allowing session construction/context entry (geocoding opens a session
+  before calling the service). Include a guard self-test covering the blocked request and a
+  stub-based contract call.
 
 Cache tests use `WeatherMCPService._create_cache()` with `MemoryStore` and `NullStore` (and
-`WEATHER_CACHE_BACKEND=none`/`memory`) plus geocoding cache hit/miss using a monkeypatched
-geocoder. A small version test reads `importlib.metadata` for mcp-service-kit and FastMCP.
+`WEATHER_CACHE_BACKEND=none`/`memory`), geocoding cache hit/miss with a monkeypatched geocoder, and
+`LocationData.to_dict()`/`from_dict()` round-trip plus a legacy dict missing `cached_at`. A small
+version test reads `importlib.metadata` for mcp-service-kit, FastMCP, and later mcp-weather.
