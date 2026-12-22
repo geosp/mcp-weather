@@ -7,8 +7,10 @@ __pycache__/
 *.so
 *.egg
 *.egg-info/
-dist/
 build/
+dist/
+wheels/
+*.egg-info
 *.manifest
 *.spec
 
@@ -19,30 +21,50 @@ ENV/
 env/
 *.env
 
-# Environment variables
-.env
-.env.*
-
-# VS Code
-.vscode/
-
-# OS files
-.DS_Store
-Thumbs.db
-
 # Test and coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 .tox/
-.pytest_cache/
 nosetests.xml
 coverage.xml
 *.cover
+
+# Project data that stays local (see AGENTS.md)
+# (none)
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Agent tooling: local, per-user settings and session data
+.claude/settings.local.json
+.claude/*.local.*
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Logs and local databases
 *.log
+*.sqlite3
+*.db
 
 # Jupyter
 .ipynb_checkpoints/
 
-# Others
-*.sqlite3
-*.db
+# Scratch output from the github-pr skill
+pr-description.md
+
+# Files the new-project skill wrote beside an existing one, for the owner to merge,
+# and temporary files an interrupted scaffold run can leave
+*.new-project
+.scaffold-*.tmp
