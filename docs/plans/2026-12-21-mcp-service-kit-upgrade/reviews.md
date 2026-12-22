@@ -124,3 +124,44 @@ ADRs created:
 - `docs/adrs/0003-auth-less-http-behind-gateway.md` — explicit no-auth HTTP behind gateway protection.
 
 Not recorded as ADRs: D1 (dependency pin), D3 compatibility re-export mechanics, D6 test-suite guard details, and D7 release/license correction; these are tactical or already captured in ADR-0002 and the project decision log.
+
+## 2026-12-22 · independent review · PR #4 · disposition (external findings F1-F5)
+
+Reviewed commit: `ba98ac5` (PR #4, v0.4.0). Corrections verified at `f2f5c78`.
+
+| ID | Sev | Finding | Disposition | Supporting evidence and resolution |
+| --- | --- | --- | --- | --- |
+| F1 | Major | Incomplete malformed geocoding cache recovery (`mcp_weather/geocoding_service.py:427-446`) | confirmed | Reproduced `{"latitude": 48.85, "longitude": 2.35, "name": "Paris", "country": null, "timezone": "Europe/Paris"}` as a cache hit returning `country=None`, then failing `GeocodingResponse` construction while the entry stayed cached; fresh provider results were cached before validation. `LocationData` now validates complete records through shared `LocationInfo`/`Coordinates`, malformed cached records are evicted and re-geocoded (even when re-geocoding fails), and invalid fresh provider records are rejected before `cache.put`; pydantic `ValidationError` keeps malformed-provider data on the existing unexpected-error/`internal_error` path. Tests: `tests/test_provider_errors.py::test_malformed_cache_entry_is_evicted_and_regeocoded` (country/name/timezone null, missing name, booleans/NaN, `{}`), `...::test_malformed_cache_entry_is_evicted_when_regeocoding_fails`, and `...::test_malformed_provider_result_is_not_cached`; legacy cache tests in `tests/test_cache.py` remain green. |
+| F2 | Major | Provider timeout classification (`weather_service.py:215-222`, `geocoding_service.py:392-399`) | confirmed | Installed aiohttp 3.11.11 raises a total-request timeout as `TimeoutError` (same object as `asyncio.TimeoutError`), not `ClientError`; both services caught only `ClientError`, so a timeout escaped to kit normalization as `internal_error` with generic text. Both services now catch `(ClientError, TimeoutError)` and raise the fixed `ToolError` with `from None`; cancellation (`CancelledError`) is not caught, and unexpected exceptions still propagate to `internal_error`. Tests: `tests/test_provider_errors.py::test_weather_provider_error_returns_fixed_tool_error_without_cause` and `...geocoding...` parameterized over `ClientError` and `TimeoutError`; unexpected-error propagation and contract `internal_error` tests still pass. |
+| F3 | Minor | Stale PR scope and verification description | confirmed | PR #4 described Phase 01 and 70 tests at `ba98ac5` while the branch contained phases 01-03 and the v0.4.0 bump. PR #4 title/body now describe the completed migration with final observed results (139 passed) and link `Closes #3`; plan Rollout & rollback matches delivery through PR #4 and the stacked #5/#6 branch merges (not separate merges to `master`), states PR #4 already carries v0.4.0 release examples and that the tag/image appear only after merge/tag/publish, and records rollback as reverting PR #4's merge commit via a PR behind `ci-ok`. |
+| F4 | Minor | Ineffective test parameterization (`tests/test_contract.py:319-337`) | confirmed | `test_bad_location_data_coordinate_maps_to_internal_error` ran the geocode path twice via its unused `tool_name` parameter. Removed the parameterization; the single geocode case uses a malformed service record (`SimpleNamespace`) and asserts `internal_error`; both-tool coverage remains in `test_validation_error_map_key_errors_to_internal_error` and `test_unexpected_exception_generic_message`. |
+| F5 | Minor | Redundant contract tests | confirmed | Removed `test_argument_schema_errors_use_invalid_arguments`, `test_upstream_failure_maps_to_tool_error`, and `test_unexpected_exception_maps_to_internal_error`, each duplicated by broader both-tool parameterized tests; preserved distinct cases (`Location not found`, generic bounded message/length, schema errors for both tools) without removing coverage merely to lower the test count. |
+
+## 2026-12-22 · correction-review · round 1 · changes-requested
+Diff base: `ba98ac5`; reviewed `bed5fe7`. Reviewers: contract ✅ · failure ✅ · scope ✅
+Raw reports: `docs/reviews/2026-12-21-mcp-service-kit-upgrade/raw/correction-review-01-contract.md`, `correction-review-01-failure.md`, `correction-review-01-scope.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| CR1-1 | Major | failure (also contract, scope Minor) | Malformed-cache test did not observe `cache.delete`; regression passes because later `cache.put` overwrites the key | fixed: added `test_malformed_cache_entry_is_evicted_when_regeocoding_fails` in `tests/test_provider_errors.py`; later added `{}` falsy-entry case |
+| CR1-2 | Major | failure, scope | Plan D4 / notes d4 / decision logs still described only `ClientError`, not the new `TimeoutError` classification | fixed: plan D4, notes d4/d6, phase 02 tasks 2.3/2.5, plan decision log, `docs/decision-log.md` (`eecc17e`, `f2f5c78`) |
+| CR1-3 | Minor | contract, scope | `LocationData` hand-rolled `isinstance` validation duplicated shared `LocationInfo` | fixed: validate through `LocationInfo` and check `cached_at`; tests assert pydantic `ValidationError` (`77f8986`, `a73b158`) |
+| CR1-4 | Minor | contract | Rollout said release examples are updated after PR #4 merges although phase 03 already updated them in the PR | fixed: rollout now states PR #4 already carries v0.4.0 examples and tag/image exist only after merge/tag/publish (`eecc17e`, `f2f5c78`) |
+| CR1-5 | Minor | failure, scope | `Coordinates` accepted booleans and non-finite values in cache/provider records | fixed: reject booleans/non-finite values; malformed cache/provider parametrizations cover them (`a73b158`) |
+| CR1-6 | Minor | failure | Malformed upstream 200 payloads map to `internal_error` while R6/instructions wording was broad | accepted as existing taxonomy (required by F1) and clarified in R6, D4/notes, feature instructions, decision log (`f2f5c78`) |
+| CR1-Nits | Nit | all | Redundant `ServerTimeoutError` rows and implied assertions; empty plan decision log; cached_at rejection; aiohttp timeout subclass inheritance; `from None` cause/context; helpers | fixed/removed in `77f8986`, `a73b158`, `eecc17e`; remaining Nits accepted |
+
+## 2026-12-22 · correction-review · round 2 · passed
+Diff base: `e8d3391`; reviewed `eecc17e`. Reviewers: failure ✅ · scope ✅ (contract did not run; no Major from contract)
+Raw reports: `docs/reviews/2026-12-21-mcp-service-kit-upgrade/raw/correction-review-02-failure.md`, `correction-review-02-scope.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| CR2-1 | Minor | failure, scope | Lax `Coordinates` still accepted booleans/non-finite values | fixed in `a73b158` |
+| CR2-2 | Minor | scope | Phase 02 task 2.3 Verify promised tool-level timeout tests that did not exist | fixed: reworded provider timeout tests + contract wire code/message tests (`f2f5c78`) |
+| CR2-3 | Minor | failure | `LocationInfo` reuse not mutation-protected; `cached_at` check untested | fixed: provider test asserts pydantic `ValidationError`; added `test_location_data_rejects_non_datetime_cached_at` (`a73b158`) |
+| CR2-4 | Minor | failure | R6/feature instructions broader than D4 for malformed payloads | fixed: clarified R6 and both feature instructions (`f2f5c78`) |
+| CR2-Nits | Nit | failure, scope | `if cached:` skipped falsy malformed entries; decision-log F1/F2 wording ambiguous; K8s README/rollout pre-tag wording; dropped `ServerTimeoutError`; lenient cached_at; timeout catch scope | fixed: `if cached is not None` + `{}` case, decision-log wording, rollout wording (`a73b158`, `f2f5c78`); remaining Nits accepted |
+
+Final local gates after corrections (`uv sync --locked`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run pytest` 139 passed, `uv run .agents/sync_agents.py --check`, `uvx --from uv==0.13.5 uv lock --check`): all pass.
+
