@@ -45,7 +45,7 @@ contract, and the project is ready for the owner's v0.4.0 release.
   Verify: `rg` checks show no `/mcp/`, no `MIT`, no `Dictionary`, no `v0.1.0` in `README.md`, no
   unpinned `fastmcp` install in `setup-dev.sh`, and `--no-auth` in HTTP examples.
 
-- [ ] 3.4 Set `[project].version` to `0.4.0` in `pyproject.toml`, update release examples from
+- [x] 3.4 Set `[project].version` to `0.4.0` in `pyproject.toml`, update release examples from
   `0.3.0` to `0.4.0`, extend `tests/test_versions.py` to assert mcp-weather metadata `0.4.0`, and
   relock with `uvx --from uv==0.13.5 uv lock` (D7). Verify: `uvx --from uv==0.13.5 uv lock --check`
   and `uv run pytest tests/test_versions.py` pass.
