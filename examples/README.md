@@ -13,7 +13,7 @@ with plain manifests. See [kubernetes/README.md](kubernetes/README.md).
 **File:** `kubernetes/weather-mcp-mcp.yml` (cleanup: `kubernetes/cleanup-weather-mcp-mcp.yml`)
 
 **Features:**
-- ✅ Pure MCP protocol with StreamableHTTP transport (`mcp-weather --mode http`)
+- ✅ Pure MCP protocol with StreamableHTTP transport (`mcp-weather --mode http --no-auth`)
 - ✅ Dynamic Backend with label selectors for auto-discovery
 - ✅ Proper MCP transport type recognition in K-Gateway UI
 - ✅ Built-in MCP connectivity test (internal or via gateway)
@@ -59,7 +59,7 @@ service_name: "weather-mcp-dynamic"
 service_port: 3001
 ```
 
-The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http ...`,
+The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http --no-auth ...`,
 so the code is loaded from GitHub at startup: change the git reference to deploy a different
 version without rebuilding the image.
 
@@ -67,7 +67,7 @@ By default the geocoding cache is in memory, per pod. To share it in Redis inste
 extra and select the backend in the container spec:
 
 ```yaml
-args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", ...]
+args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", "--no-auth", ...]
 env:
   - name: WEATHER_CACHE_BACKEND
     value: "redis"

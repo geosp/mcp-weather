@@ -37,7 +37,7 @@ contract, and the project is ready for the owner's v0.4.0 release.
   and update `test-mcp.sh` help text. Verify: `uv run ruff check tools/test_weather_mcp_client.py`
   and `uv run python tools/test_weather_mcp_client.py --help`.
 
-- [ ] 3.3 Update `README.md`, `QUICKSTART.md`, feature `instructions.md` files, `setup-dev.sh` (use
+- [x] 3.3 Update `README.md`, `QUICKSTART.md`, feature `instructions.md` files, `setup-dev.sh` (use
   `uv sync --locked` and remove the unpinned `fastmcp` install), `test-mcp.sh`, `examples/README.md`,
   Kubernetes READMEs, module docstrings in `mcp_weather/server.py` and `mcp_weather/__init__.py`,
   and `.vscode/mcp.json` comments; fix the Unlicense wording, stale `v0.1.0` references, compose

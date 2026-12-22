@@ -1,7 +1,7 @@
 # Kubernetes Weather Service Deployments
 
 Deployment options for the Weather MCP Server in Kubernetes with K-Gateway integration.
-The server runs MCP-only over HTTP (`mcp-weather --mode http`) and is served without
+The server runs MCP-only over HTTP (`mcp-weather --mode http --no-auth`) and is served without
 authentication, so protection is handled by the gateway.
 
 ## Available Deployments
@@ -12,7 +12,7 @@ authentication, so protection is handled by the gateway.
 **Purpose:** MCP deployment with a Dynamic Backend for proper MCP tool integration.
 
 **Features:**
-- ✅ StreamableHTTP transport (`--mode http`, MCP endpoint at `/mcp`)
+- ✅ StreamableHTTP transport (`--mode http --no-auth`, MCP endpoint at `/mcp`)
 - ✅ Dynamic Backend with label selectors
 - ✅ Proper "MCP Service" recognition in K-Gateway UI
 - ✅ VS Code MCP extension / GitHub Copilot integration
@@ -73,7 +73,7 @@ By default the geocoding cache is in memory, per pod. To share it in Redis inste
 extra and select the backend in the playbook's container spec:
 
 ```yaml
-args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", ...]
+args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", "--no-auth", ...]
 env:
   - name: WEATHER_CACHE_BACKEND
     value: "redis"
@@ -86,7 +86,7 @@ env:
 ```
 GitHub Copilot ←→ VS Code MCP Extension ←→ HTTP ←→ K-Gateway (MCP Backend)
                                                        ↓ /weather-mcp-dynamic/*
-                                                   Weather Service (MCP, --mode http)
+                                                   Weather Service (MCP, --mode http --no-auth)
                                                            ↓ HTTP
                                                    Open-Meteo API
 ```
@@ -139,7 +139,7 @@ kubectl logs -n kgateway-system -l app=kgateway -f
 kubectl port-forward -n ai-services svc/weather-mcp-dynamic 3001:3001
 
 # Test with the MCP client
-./test-mcp.sh --url http://localhost:3001/mcp/
+./test-mcp.sh --url http://localhost:3001/mcp
 ```
 
 ### Image Development

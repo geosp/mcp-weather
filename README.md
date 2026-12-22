@@ -23,11 +23,11 @@ server base classes, CLI and configuration.
 git clone https://github.com/geosp/mcp-weather.git
 cd mcp-weather
 
-# Install in development mode (pulls mcp-service-kit v0.1.0 from GitHub)
-uv pip install -e .
+# Install in development mode (pulls mcp-service-kit v0.4.1 from GitHub)
+uv sync --locked
 
 # Or, to use Redis as the cache backend
-uv pip install -e ".[redis]"
+uv sync --locked --extra redis
 
 # Verify installation
 uv run mcp-weather --help
@@ -61,7 +61,7 @@ See the [Environment Variables Reference](#environment-variables-reference) for 
 (`ghcr.io/geosp/mcp-weather`, built from the [Dockerfile](Dockerfile)), so nothing is built locally:
 
 ```bash
-docker compose up -d            # MCP endpoint: http://localhost:3000/mcp/
+docker compose up -d            # MCP endpoint: http://localhost:3001/mcp
 docker compose logs -f
 docker compose down
 ```
@@ -71,9 +71,9 @@ docker compose down
 | `MCP_WEATHER_VERSION` | Runs |
 |---|---|
 | unset (default) | This checkout, mounted read-only, with the versions pinned in `uv.lock`. Code edits take effect on `docker compose restart`. |
-| a release tag, e.g. `v0.3.0` | That tag from GitHub, the same way the Kubernetes manifests run it |
+| a release tag, e.g. `v0.4.0` | That tag from GitHub, the same way the Kubernetes manifests run it |
 
-Other settings: `MCP_PORT` (host port, default `3000`), `LOG_LEVEL`, and `MCP_PUBLISH_ADDR`. The
+Other settings: `MCP_PORT` (host port, default `3001`), `LOG_LEVEL`, and `MCP_PUBLISH_ADDR`. The
 server has no authentication, so it is published on `127.0.0.1` only; set
 `MCP_PUBLISH_ADDR=0.0.0.0` to expose it on the network.
 
@@ -135,8 +135,9 @@ Workflow for a weather request:
    - If not cached, geocodes the location using the Open-Meteo API
    - Retrieves current weather and forecast from the Open-Meteo API
    - Formats the response with human-readable descriptions
-4. **Response**: The formatted weather data is returned to the client. Failures are raised as
-   FastMCP `ToolError`s, which the client receives as tool errors.
+4. **Response**: Typed weather data is returned as MCP `structuredContent` validated against the
+   tool's output schema. Failures use the kit's structured error envelope (`invalid_arguments`,
+   `tool_error`, or `internal_error`).
 
 Caching is transparent to the client and doesn't affect the protocol's stateless nature.
 
@@ -186,7 +187,7 @@ The repository includes `.vscode/mcp.json` with two entries:
         },
         "weather-http": {
             "type": "http",
-            "url": "http://localhost:3000/mcp/"
+            "url": "http://localhost:3000/mcp"
         }
     },
     "inputs": []
@@ -194,7 +195,7 @@ The repository includes `.vscode/mcp.json` with two entries:
 ```
 
 1. **stdio (Local Development)** - VS Code launches the server itself; nothing else to run.
-2. **HTTP** - connects to a server started with `./run-server.sh` (or `uv run mcp-weather --mode http`).
+2. **HTTP** - connects to a server started with `./run-server.sh` (or `uv run mcp-weather --mode http --no-auth`).
 
 # Weather Service Architecture
 
@@ -226,7 +227,7 @@ Tools are registered with FastMCP, and their docstrings are loaded from each fea
 ```python
 @mcp.tool()
 @inject_docstring(lambda: load_instruction("instructions.md", __file__))
-async def get_hourly_weather(location: str) -> Dict[str, Any]:
+async def get_hourly_weather(location: str) -> WeatherResponse:
     ...
 ```
 
@@ -240,9 +241,11 @@ lets you edit that guidance without touching code.
 HTTP transport is served **without authentication**. Protect it at the gateway or network
 level (for example with agentgateway / K-Gateway, see [examples/](examples/README.md)).
 
-If you need authentication in the server itself, mcp-service-kit lets a server override
-`create_auth_provider()` to return a FastMCP auth provider (e.g. `JWTVerifier`); it is used in
-HTTP mode unless `--no-auth` / `MCP_AUTH_ENABLED=false` is set. This project does not override it.
+Because no auth provider is configured, mcp-service-kit refuses HTTP startup unless
+`--no-auth` or `MCP_AUTH_ENABLED=false` is set; `./run-server.sh` and the Compose command pass
+`--no-auth`. If you need authentication in the server itself, mcp-service-kit lets a server
+override `create_auth_provider()` to return a FastMCP auth provider (e.g. `JWTVerifier`); this
+project does not override it.
 
 ## Running the Service
 
@@ -256,11 +259,11 @@ uv run mcp-weather --help
 uv run mcp-weather
 uv run mcp-weather --mode stdio
 
-# HTTP transport (MCP endpoint at http://HOST:PORT/mcp/)
-uv run mcp-weather --mode http --host 0.0.0.0 --port 3000
+# HTTP transport (MCP endpoint at http://HOST:PORT/mcp; --no-auth is required)
+uv run mcp-weather --mode http --host 0.0.0.0 --port 3000 --no-auth
 
 # More logging
-uv run mcp-weather --mode http --log-level DEBUG
+uv run mcp-weather --mode http --no-auth --log-level DEBUG
 ```
 
 **Options:**
@@ -268,7 +271,8 @@ uv run mcp-weather --mode http --log-level DEBUG
 - **--host**: Host to bind to in HTTP mode (default: 0.0.0.0)
 - **--port**: Port to bind to in HTTP mode (default: 3000)
 - **--log-level**: DEBUG, INFO (default), WARNING or ERROR
-- **--no-auth**: Disable the auth provider in HTTP mode (no effect here, since none is configured)
+- **--no-auth**: Disable authentication in HTTP mode; required here because no auth provider is configured
+- **--tool-discovery**: `eager` (default here) or `dynamic` (progressive `search_tools`/`call_tool`)
 
 ### Scripts
 
@@ -283,11 +287,11 @@ uv run mcp-weather --mode http --log-level DEBUG
 ```
 
 `./test-mcp.sh` runs `tools/test_weather_mcp_client.py`. It connects to `$MCP_URL`
-(default `http://localhost:3000/mcp/`, or pass `--url`) and sends `$MCP_TOKEN` (or `--token`)
+(default `http://localhost:3000/mcp`, or pass `--url`) and sends `$MCP_TOKEN` (or `--token`)
 as a Bearer token only if one is given, e.g. when testing through a gateway that requires it:
 
 ```bash
-uv run python tools/test_weather_mcp_client.py --url http://localhost:3000/mcp/ "Paris, France"
+uv run python tools/test_weather_mcp_client.py --url http://localhost:3000/mcp "Paris, France"
 ```
 
 ## Project Structure
@@ -296,7 +300,8 @@ uv run python tools/test_weather_mcp_client.py --url http://localhost:3000/mcp/ 
 mcp_weather/
 ├── __init__.py              # Package exports and metadata
 ├── config.py                # AppConfig (kit server config, cache backend, Open-Meteo URLs)
-├── models.py                # Location and weather data models
+├── location_data.py         # LocationData geocoding cache record
+├── models.py                # Compatibility re-exports of canonical models
 ├── weather_service.py       # Weather API client (Open-Meteo)
 ├── geocoding_service.py     # Geocoding API client (Open-Meteo)
 ├── server.py                # WeatherMCPServer / WeatherMCPService, entry point
@@ -314,7 +319,7 @@ mcp_weather/
 │       └── tool.py
 └── shared/                  # Shared components
     ├── README.md
-    └── models.py            # Shared models (measurements, wind, coordinates)
+    └── models.py            # Shared models (measurements, wind, coordinates, location request)
 
 tools/test_weather_mcp_client.py   # MCP test client (used by test-mcp.sh)
 examples/kubernetes/               # Kubernetes deployment examples
@@ -372,7 +377,8 @@ geocoding.tool.register_tool(mcp, self.geocoding_service)
 | `MCP_TRANSPORT` | Transport mode (`stdio`/`http`) | `stdio` |
 | `MCP_HOST` | HTTP bind address | `0.0.0.0` |
 | `MCP_PORT` | HTTP port | `3000` |
-| `MCP_AUTH_ENABLED` | Use the auth provider in HTTP mode, if one is configured | `true` |
+| `MCP_AUTH_ENABLED` | Auth provider switch in HTTP mode; set `false` when no provider is configured | `true` |
+| `MCP_TOOL_DISCOVERY` | Tool listing mode: `eager` (this server's default) or `dynamic` | `eager` |
 | `WEATHER_CACHE_BACKEND` | Geocoding cache: `memory`, `redis` (needs the `[redis]` extra) or `none` | `memory` |
 | `WEATHER_CACHE_MAX_ENTRIES` | Locations kept by the memory backend | `1000` |
 | `MCP_REDIS_HOST` | Redis server host (Redis backend only, as are the other `MCP_REDIS_*`) | `localhost` |
@@ -385,14 +391,14 @@ geocoding.tool.register_tool(mcp, self.geocoding_service)
 | `WEATHER_GEOCODING_URL` | Open-Meteo geocoding URL | `https://geocoding-api.open-meteo.com/v1/search` |
 | `WEATHER_API_URL` | Open-Meteo weather URL | `https://api.open-meteo.com/v1/forecast` |
 
-CLI arguments (`--host`, `--port`, `--no-auth`) override the corresponding variables when given.
+CLI arguments (`--host`, `--port`, `--no-auth`, `--tool-discovery`) override the corresponding variables when given.
 When the server is started with the `mcp-weather` command, `--mode` (default `stdio`) always
-sets the transport, so use `--mode http` rather than `MCP_TRANSPORT` there.
+sets the transport, so use `--mode http --no-auth` rather than `MCP_TRANSPORT` there.
 
 ## Implementation Features
 
 - **Location Intelligence**: Smart handling of ambiguous locations (e.g., distinguishing "Paris, France" from "Paris, Texas")
 - **Weather Code Translation**: Converting numeric weather codes to human-readable descriptions
-- **Error Resilience**: No external services needed beyond Open-Meteo; API failures surface as tool errors
+- **Error Resilience**: No external services needed beyond Open-Meteo; failures use structured kit error codes with fixed safe messages
 - **Caching Strategy**: Only coordinates are cached, so weather data is always current
 - **Stateless Design**: Each request is self-contained for horizontal scalability
