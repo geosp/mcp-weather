@@ -1,6 +1,6 @@
 [project]
 name = "mcp-weather"
-version = "0.3.0"
+version = "0.4.0"
 description = "Weather forecast MCP server using Open-Meteo, built on mcp-service-kit"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -66,8 +66,10 @@ packages = ["mcp_weather"]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.25",
     "mypy>=1.13",
     "pytest>=8.3",
+    "pytest-asyncio>=1.0",
     "pyyaml>=6",
     "ruff>=0.8",
 ]
@@ -89,6 +91,7 @@ packages = ["mcp_weather"]
 # ignore_missing_imports = true
 
 [tool.pytest.ini_options]
+asyncio_mode = "auto"
 testpaths = ["tests"]
 # tests/test_ci_gate.py imports the CI gate script directly.
 pythonpath = [".github/scripts"]

@@ -6,54 +6,40 @@ through the MCP protocol.
 """
 
 import logging
-from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from mcp_service_kit.utils import inject_docstring, load_instruction
+from pydantic import ValidationError
 
-from mcp_weather.features.hourly_weather.models import WeatherRequest
-from mcp_weather.models import WeatherResponse
+from mcp_weather.features.hourly_weather.models import WeatherRequest, WeatherResponse
 from mcp_weather.weather_service import WeatherService
 
 logger = logging.getLogger(__name__)
 
 
 def register_tool(mcp: FastMCP, weather_service: WeatherService) -> None:
-    """
-    Register the get_hourly_weather tool with the MCP server
-
-    Args:
-        mcp: FastMCP server instance
-        weather_service: WeatherService instance for fetching data
-    """
+    """Register the get_hourly_weather tool with the MCP server."""
 
     @mcp.tool()
     @inject_docstring(lambda: load_instruction("instructions.md", __file__))  # type: ignore[untyped-decorator]
-    async def get_hourly_weather(location: str) -> dict[str, Any]:
+    async def get_hourly_weather(location: str) -> WeatherResponse:
         try:
-            logger.info(f"MCP tool called: get_hourly_weather(location='{location}')")
-
-            # Create and validate request
             request = WeatherRequest(location=location)
+        except ValidationError as e:
+            logger.warning(f"MCP tool validation error: {e}")
+            raise ToolError("Invalid location") from None
 
-            # Call weather service
-            weather_response: WeatherResponse = await weather_service.get_weather(request.location)
-
-            # Convert Pydantic model to dict for MCP response
-            result = weather_response.model_dump()
-
+        try:
+            logger.info(f"MCP tool called: get_hourly_weather(location='{request.location}')")
+            weather_response = await weather_service.get_weather(request.location)
             logger.info(
-                f"MCP tool completed: get_hourly_weather('{location}') -> "
+                f"MCP tool completed: get_hourly_weather('{request.location}') -> "
                 f"{weather_response.current_conditions.temperature.value}°C"
             )
-
-            return result
-
-        except ValueError as e:
-            # Invalid location format
-            logger.warning(f"MCP tool validation error: {e}")
+            return weather_response
+        except ToolError:
             raise
         except Exception as e:
-            # Log error but let it propagate to MCP framework
-            logger.error(f"MCP tool error in get_hourly_weather('{location}'): {e}")
+            logger.error(f"MCP tool error in get_hourly_weather('{request.location}'): {e}")
             raise

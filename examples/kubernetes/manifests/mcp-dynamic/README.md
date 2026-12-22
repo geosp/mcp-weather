@@ -4,7 +4,7 @@ Kubernetes manifests for deploying Weather MCP Server with Dynamic Backend for p
 
 ## Features
 
-- ✅ **MCP-only server** over HTTP (`mcp-weather --mode http`)
+- ✅ **MCP-only server** over HTTP (`mcp-weather --mode http --no-auth`)
 - ✅ **Dynamic Backend** with label selectors for auto-discovery
 - ✅ **StreamableHTTP** transport protocol
 - ✅ **MCP Service recognition** in K-Gateway UI
@@ -47,7 +47,7 @@ By default the geocoding cache is in memory, per pod. To share it in Redis inste
 extra and select the backend in `02-deployment.yaml`:
 
 ```yaml
-args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", ...]
+args: ["--from", "mcp-weather[redis] @ git+https://github.com/geosp/mcp-weather", "mcp-weather", "--mode", "http", "--no-auth", ...]
 env:
   - name: WEATHER_CACHE_BACKEND
     value: "redis"
@@ -58,7 +58,7 @@ env:
 ### 3. Version (Optional)
 
 Edit `02-deployment.yaml` to pin a git reference in the `uvx --from` argument, e.g.
-`git+https://github.com/geosp/mcp-weather@v0.3.0`.
+`git+https://github.com/geosp/mcp-weather@v0.4.0`.
 
 ## Testing
 
@@ -71,7 +71,7 @@ kubectl get backend weather-mcp-dynamic-backend -n ai-services -o yaml
 
 # Test the MCP endpoint directly
 kubectl port-forward -n ai-services svc/weather-mcp-dynamic 8000:80
-./test-mcp.sh --url http://localhost:8000/mcp/
+./test-mcp.sh --url http://localhost:8000/mcp
 ```
 
 ## VS Code Integration
@@ -83,7 +83,7 @@ Add to `.vscode/mcp.json`:
   "servers": {
     "weather-dynamic-http": {
       "type": "http",
-      "url": "http://agentgateway.mixwarecs-home.net/weather-dynamic/"
+      "url": "http://agentgateway.mixwarecs-home.net/weather-mcp-dynamic/mcp"
     }
   }
 }
@@ -93,8 +93,8 @@ Add to `.vscode/mcp.json`:
 
 ```
 GitHub Copilot ←→ VS Code MCP ←→ HTTP ←→ K-Gateway (MCP Backend)
-                                          ↓ /weather-dynamic/*
-                                      Weather Service (MCP, --mode http)
+                                          ↓ /weather-mcp-dynamic/*
+                                      Weather Service (MCP, --mode http --no-auth)
                                           ↓
                                       Open-Meteo API
 ```

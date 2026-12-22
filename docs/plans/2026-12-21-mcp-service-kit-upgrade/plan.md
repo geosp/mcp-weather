@@ -1,13 +1,13 @@
 ---
 title: Upgrade mcp-service-kit to v0.4.1
-status: in-progress
+status: closed
 created: 2026-12-21
 updated: 2026-12-21
 risk: rigorous
 triggers: [migration, public-contract, security]
 design_review: { status: passed, rounds: 2, last: 2026-12-21 }
 approved: 2026-12-21
-adr_review: null
+adr_review: 2026-12-21
 ---
 
 # Upgrade mcp-service-kit to v0.4.1
@@ -276,8 +276,8 @@ references an operator had set.
 | Phase | Title | Status | Tasks |
 | --- | --- | --- | --- |
 | 01 | Kit upgrade and transport settings | done | 4/4 |
-| 02 | Typed tool contracts and error envelopes | approved | 0/5 |
-| 03 | Tests, docs, and release readiness | approved | 0/5 |
+| 02 | Typed tool contracts and error envelopes | done | 5/5 |
+| 03 | Tests, docs, and release readiness | done | 5/5 |
 
 ## Decision log
 

@@ -7,7 +7,7 @@
 # Which code runs is set by MCP_WEATHER_VERSION (e.g. in .env):
 #   unset     this checkout, with the dependencies pinned in uv.lock.
 #             Code edits take effect on `docker compose restart`.
-#   v0.3.0    that release tag from GitHub, like the Kubernetes manifests
+#   v0.4.0    that release tag from GitHub, like the Kubernetes manifests
 #
 # The server has no authentication, so it is only published on localhost.
 # Set MCP_PUBLISH_ADDR=0.0.0.0 to expose it on the network.
@@ -17,7 +17,7 @@
 
 services:
   mcp-weather:
-    # Tags come from .github/workflows/docker-publish.yml: master, or a release such as 0.3.0.
+    # Tags come from .github/workflows/docker-publish.yml: master, or a release such as 0.4.0.
     # The image only provides Python and uv; the code comes from MCP_WEATHER_VERSION.
     image: ghcr.io/geosp/mcp-weather:${MCP_WEATHER_IMAGE_TAG:-master}
     restart: unless-stopped

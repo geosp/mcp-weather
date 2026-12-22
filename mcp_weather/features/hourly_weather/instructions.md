@@ -31,9 +31,10 @@ Args:
         Can be just city name or "City, Country" format (recommended for cities with same name)
         
 Returns:
-    Dict[str, Any]: Structured weather data containing:
-        - location: Location name and coordinates
+    WeatherResponse: Structured weather data containing:
+        - location: Location name
         - country: Country name
+        - coordinates: Latitude and longitude
         - timezone: Local timezone
         - current_conditions: Current weather snapshot with:
             - temperature (°C)
@@ -52,8 +53,7 @@ Returns:
         - data_source: Attribution to Open-Meteo API
 
 Raises:
-    ValueError: If location is empty or invalid format
-    ToolError: If the location is not found or the weather service is unavailable
+    ToolError: "Invalid location" when location is empty, whitespace-only, or over 100 characters; "Location not found", "Geocoding service unavailable", or "Weather service unavailable" for provider failures
 
 Example Usage (in AI conversation):
     User: "What's the weather like in Tallahassee?"
@@ -67,7 +67,7 @@ Example Usage (in AI conversation):
 
 Notes:
     - Location names are case-insensitive
-    - Coordinates are cached for 30 days to reduce API calls
+    - Coordinates are cached to reduce API calls (Redis applies MCP_REDIS_TTL; memory caps by entries)
     - Weather data updates every ~15 minutes from Open-Meteo
     - All temperatures in Celsius, wind in km/h
     - Times are in the location's local timezone

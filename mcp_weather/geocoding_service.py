@@ -10,8 +10,10 @@ import logging
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from fastmcp.exceptions import ToolError
 from key_value.aio.protocols import AsyncKeyValue
+from pydantic import ValidationError
 
-from mcp_weather.models import LocationData
+from mcp_weather.location_data import LocationData
+from mcp_weather.shared.models import Coordinates
 
 logger = logging.getLogger(__name__)
 
@@ -229,14 +231,14 @@ class GeocodingService:
                     logger.error(
                         f"Geocoding API error: HTTP {resp.status}", extra={"response": text[:200]}
                     )
-                    raise ToolError(f"Geocoding failed: {text[:100]}")
+                    raise ToolError("Geocoding service unavailable")
 
                 data = await resp.json()
                 results = data.get("results")
 
                 if not results:
                     logger.warning(f"Location not found: {location}")
-                    raise ToolError(f"Location not found: {location}")
+                    raise ToolError("Location not found")
 
                 # Log raw API response for debugging
                 logger.debug(f"Geocoding API returned {len(results)} results")
@@ -391,10 +393,10 @@ class GeocodingService:
             raise
         except ClientError as e:
             logger.error(f"Geocoding network error: {e}")
-            raise ToolError("Geocoding service unavailable") from e
+            raise ToolError("Geocoding service unavailable") from None
         except Exception as e:
             logger.error(f"Geocoding unexpected error: {e}")
-            raise ToolError("Geocoding service error") from e
+            raise
 
     async def get_location_coordinates(self, session: ClientSession, location: str) -> LocationData:
         """
@@ -423,8 +425,18 @@ class GeocodingService:
         cached = await self.cache.get(cache_key)
 
         if cached:
-            logger.info(f"Using cached coordinates for {location}")
-            return LocationData.from_dict(cached)
+            try:
+                cached_data = LocationData.from_dict(cached)
+                Coordinates(
+                    latitude=cached_data.latitude,
+                    longitude=cached_data.longitude,
+                )
+            except (KeyError, TypeError, ValueError, ValidationError) as e:
+                logger.warning(f"Ignoring malformed cached coordinates for {location}: {e}")
+                await self.cache.delete(cache_key)
+            else:
+                logger.info(f"Using cached coordinates for {location}")
+                return cached_data
 
         # Geocode the location
         logger.info(f"Cache miss, geocoding {location}")
