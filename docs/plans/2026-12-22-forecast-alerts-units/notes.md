@@ -31,7 +31,7 @@ Live probes on 2026-12-22 against `https://api.open-meteo.com/v1/forecast`:
   and all listed hourly fields returned values in probes.
 - Daily selected variables: `weather_code`, `temperature_2m_max`, `temperature_2m_min`,
   `apparent_temperature_max`, `apparent_temperature_min`, `precipitation_sum`,
-  `precipitation_hours`, `precipitation_probability_max`, `wind_speed_10m_max`,
+  `precipitation_probability_max`, `wind_speed_10m_max`,
   `wind_gusts_10m_max`, `wind_direction_10m_dominant`, `sunrise`, `sunset`, `uv_index_max`.
 - Hourly/current semantics: Open-Meteo temperature is instantaneous at the timestamp; precipitation,
   gusts, UV averages, and precipitation probability may describe the interval ending at the
@@ -41,8 +41,11 @@ Live probes on 2026-12-22 against `https://api.open-meteo.com/v1/forecast`:
 Implementation mechanics: an injected UTC clock (`Callable[[], datetime]`) supplies `now`; select
 the first local hourly boundary at or after `now` (next boundary unless exactly on the hour),
 request `forecast_hours=hours+1`, filter provider epochs `>= boundary` and keep requested count.
-Short arrays produce null indexed values; missing/wrong-type core structures fail as malformed
-provider payloads. No fabricated timestamps.
+Required core provider structures are an object response, an object `current`, and an object
+`hourly` whose `time` is a list of numeric epochs; missing/non-list/wrong-type core structures fail
+as malformed provider payloads (`internal_error`). Shorter numeric value arrays produce null at
+missing indexes; extra values are ignored; no timestamps are fabricated. The old test expecting an
+empty forecast for `{}` becomes a malformed-provider failure test.
 
 ## D2 · NWS alerts evidence and availability mechanics
 
@@ -69,7 +72,9 @@ Live probes on 2026-12-22 against `https://api.weather.gov` with
   After supported coverage, `/alerts/active` 200 valid FeatureCollection -> `success` with list
   (empty allowed); transport/timeout/non-200/malformed -> `unavailable`. All non-success states
   return `alerts: null`. NWS does not carry every official product (for example SPC SEL text); the
-  coverage scope is stated in the response/instructions.
+  coverage scope is stated in the response/instructions. `coverage` is always present with
+  `provider`, `scope`, `supported: bool | null` (true success, false unsupported, null when
+  `/points` coverage could not be verified), and optional office/zone/county metadata.
 - No alert result caching; each call verifies and retrieves fresh data. Geocoding cache TTL is
   independent. Separate service/session means alert failure never invalidates forecast retrieval.
 
@@ -107,7 +112,8 @@ valid.
   metadata), `retrieved_at`, `current_age_seconds`, `current_source`, `forecast_source`,
   `request_id`.
 - `CurrentConditions` keeps `temperature`, `feels_like`, `humidity`, `precipitation`, `wind`,
-  `weather`, `time`; adds `weather_code`, `is_day`, `cloud_cover`, `rain`, `showers`, `snowfall`.
+  `weather`, `time`; adds `weather_code`, `is_day`, `cloud_cover`, `uv_index`, `rain`, `showers`,
+  `snowfall`.
 - `HourlyForecast` keeps `time`, `temperature`, `precipitation_probability`, `precipitation`,
   `weather`, `wind_speed`; adds `weather_code`, `feels_like`, `humidity`, `wind_gusts`,
   `wind_direction`, `cloud_cover`, `uv_index`, `rain`, `showers`, `snowfall`, `snow_depth`,
@@ -119,11 +125,19 @@ valid.
   `precipitation_total`, `wind_speed_max`, `wind_gusts_max`, `wind_direction`, `sunrise`, `sunset`,
   `uv_index_max`.
 - `WeatherAlertsResponse` has `location`, `country`, `coordinates`, `timezone`, `provider`,
-  `coverage` (`provider`, `scope`, `supported`, optional `office`/`forecast_zone`/`county`),
-  `retrieved_at`, `status`, `alerts`, `request_id`; `WeatherAlert` preserves listed fields with
-  `None` when absent. Existing `GeocodingResponse` adds `request_id`.
-- Missing weather code -> `weather_code: null` and `weather: null`; unknown non-null code keeps
-  `weather_code` and yields `Unknown (<code>)`. All measurements keep a unit even when value null.
+  `coverage` (`provider`, `scope`, `supported: bool | None`, optional `office`/`forecast_zone`/
+  `county`), `retrieved_at`, `status`, `alerts`, `request_id`; `WeatherAlert` fields map NWS keys:
+  `id`<-`properties.id`/`feature.id`, `event`<-`event`, `severity`<-`severity`, `urgency`<-`urgency`,
+  `certainty`<-`certainty`, `headline`<-`headline`, `description`<-`description`,
+  `instruction`<-`instruction`, `area_desc`<-`areaDesc`, `status`<-`status`,
+  `message_type`<-`messageType`, `sent`<-`sent`, `effective`<-`effective`, `onset`<-`onset`,
+  `ends`<-`ends`, `expires`<-`expires`, `sender_name`<-`senderName`, `source`<-`web` or `@id`.
+  `WeatherAlert` preserves listed fields with `None` when absent. Existing `GeocodingResponse` adds
+  `request_id`.
+- Missing weather code -> nullable `weather_code: null` and `weather: null`; unknown non-null code
+  keeps `weather_code` and yields `Unknown (<code>)`; missing wind direction -> `degrees: null` and
+  `cardinal: null` (never `N`). All measurements keep a unit even when value null. This nullable
+  schema change is documented in Assumptions; existing field names remain.
 
 ## D5 · Correlation mechanics
 
@@ -133,8 +147,11 @@ by `WeatherMCPServer.create_middleware()`. On a top-level tool call generate `uu
 the context, log the tool/request ID, and restore afterward; in dynamic mode the outer proxy call
 creates it and inner tool calls reuse it. Services called directly create a fallback ID in a scope
 so responses and logs share it. Add `request_id` to all four typed responses. Log helpers include
-`request_id` in the log record/message; never include raw upstream bodies or secrets. Keep the
-existing kit error envelopes/messages unchanged.
+`request_id` in the log record/message; remove existing raw upstream-body logging from
+weather/geocoding/alert providers and never log secrets. Tests use `caplog` with sentinel upstream
+bodies to assert the sentinel is absent and log records carry the returned `request_id`; dynamic
+inner tool logs reuse the outer proxy ID, and two calls produce different IDs. Keep the existing
+kit error envelopes/messages unchanged.
 
 ## D6 · Enriched variables and null handling
 
@@ -145,7 +162,9 @@ Request documented Open-Meteo keys only. Map `wind_speed_10m` -> existing `wind_
 `rain`, `showers`, `snowfall`, `snow_depth` (hourly), and `is_day` (provider 0/1 -> bool).
 Do not infer rain/snow/ice from total precipitation and temperature; use provider components.
 Snow depth is a distinct depth measurement in provider metadata units (`m`/`ft`), not
-liquid-equivalent precipitation. Unknown/missing WMO codes never become clear skies.
+liquid-equivalent precipitation. Unknown/missing WMO codes never become clear skies; missing
+weather/direction values stay null as in D4, and unit metadata mismatch is a malformed-provider
+failure (`internal_error`), never relabeled.
 
 ## D7 · Error taxonomy
 
@@ -162,8 +181,12 @@ liquid-equivalent precipitation. Unknown/missing WMO codes never become clear sk
   `alerts: null`; geocoding failures keep `tool_error`. Unexpected bugs still normalize to
   `internal_error`.
 - Alert sorting preserves all features: severity rank Extreme=0, Severe=1, Moderate=2, Minor=3,
-  Unknown=4, other after known (casefold), then urgency Immediate=0, Expected=1, Future=2, Past=3,
-  Unknown=4, other after known, then matching `id`/provider order. Do not filter by future onset.
+  Unknown=4, other after known (casefold); then urgency Immediate=0, Expected=1, Future=2, Past=3,
+  Unknown=4, other after known; then `id` string (missing/None sorts after non-null) and provider
+  index as final stable tie-break. Missing classification sorts at Unknown rank but remains null in
+  output. Do not filter by future onset. This deliberately extends ADR-0002 for alert provider
+  failures; record the departure in `docs/decision-log.md` during implementation.
+
 
 ## D8 · NWS configuration, release, and delivery
 
@@ -182,9 +205,11 @@ is a PR revert plus restoring any operator-set deployment refs.
 Deterministic offline tests use frozen injected clocks, fixture payloads for Open-Meteo and NWS
 including polygon/non-polygon and future-onset alerts, fake aiohttp sessions for provider failure
 paths, and the extended outbound guard. The manual check in
-`docs/demos/2026-12-22-forecast-alerts-units/README.md` records machine/versions/commands and live
-observations for rolling hourly, daily, metric/imperial/auto, added variables,
-timezone/offset/provenance/request ID, and NWS supported/unsupported/empty lookups, without making
-live weather/alert presence determinism a test dependency. Include a bounded representative output
-size comparison (serialized structured content bytes) between v0.4.0 `get_hourly_weather` hours=12
-and the new hours=12 response; document any justified payload growth and do not add a compact format.
+`docs/demos/2026-12-22-forecast-alerts-units/README.md` must state Result, Machine, Versions, Who
+ran it, Commands, and Observations, covering rolling hourly, daily, metric/imperial/auto, added
+variables, timezone/offset/provenance/request ID, and NWS supported/unsupported/empty lookups,
+without making live weather/alert presence a deterministic test dependency. Its output-size
+comparison records serialized `structuredContent` bytes for v0.4.0 `get_hourly_weather` hours=12
+versus new hours=12 (budget: no more than 4× v0.4.0; larger requires payload trimming or
+justification in notes) and one representative mapped alert payload; confirm no raw arrays,
+duplicated values, or compact format were added.
