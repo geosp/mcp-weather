@@ -12,18 +12,23 @@ from mcp_weather.config import WeatherAPIConfig
 from mcp_weather.geocoding_service import GeocodingService
 from mcp_weather.location_data import LocationData
 from mcp_weather.shared.correlation import request_context
-from mcp_weather.shared.http_utils import MalformedProviderPayloadError
+from mcp_weather.shared.http_utils import MalformedProviderPayloadError, read_provider_json
 from mcp_weather.weather_service import WeatherService
 
 
 class FakeContent:
-    def __init__(self, raw: bytes) -> None:
+    def __init__(self, raw: bytes, chunk_size: int = 7) -> None:
         self._raw = raw
+        self._chunk_size = chunk_size
+        self._offset = 0
 
     async def read(self, n: int = -1) -> bytes:
-        if n < 0:
-            return self._raw
-        return self._raw[:n]
+        if self._offset >= len(self._raw):
+            return b""
+        limit = self._chunk_size if n < 0 else min(n, self._chunk_size)
+        piece = self._raw[self._offset : self._offset + limit]
+        self._offset += len(piece)
+        return piece
 
 
 class FakeResponse:
@@ -363,3 +368,46 @@ async def test_geocoding_copies_country_code_from_provider() -> None:
     )
     result = await make_geocoding_service().geocode_location(session, "Tallahassee")  # type: ignore[arg-type]
     assert result.country_code == "US"
+
+
+async def test_read_provider_json_reads_chunked_body_to_eof() -> None:
+    payload = {"ok": "value", "list": list(range(30))}
+    raw = json.dumps(payload).encode()
+    response = FakeResponse(status=200, raw=raw)
+    response.content = FakeContent(raw, chunk_size=3)
+
+    assert await read_provider_json(response) == payload
+
+
+async def test_read_provider_json_boundary_2_mib_cap() -> None:
+    prefix = b'{"x":"'
+    suffix = b'"}'
+    payload_size = 2 * 1024 * 1024
+    pad = payload_size - len(prefix) - len(suffix)
+    raw_ok = prefix + (b"a" * pad) + suffix
+    assert len(raw_ok) == payload_size
+    response = FakeResponse(status=200, raw=raw_ok)
+    response.content = FakeContent(raw_ok, chunk_size=8192)
+    data = await read_provider_json(response)
+    assert len(data["x"]) == pad
+
+    raw_big = prefix + (b"a" * (pad + 1)) + suffix
+    response = FakeResponse(status=200, raw=raw_big)
+    response.content = FakeContent(raw_big, chunk_size=8192)
+    with pytest.raises(MalformedProviderPayloadError):
+        await read_provider_json(response)
+
+
+async def test_geocoding_body_read_client_error_maps_to_fixed_tool_error() -> None:
+    class FailingContent:
+        async def read(self, n: int = -1) -> bytes:
+            raise ClientError("SECRET_BODY_READ")
+
+    response = FakeResponse(status=200)
+    response.content = FailingContent()  # type: ignore[assignment]
+    session = FakeSession(response)
+
+    with pytest.raises(ToolError) as excinfo:
+        await make_geocoding_service().geocode_location(session, "Paris")  # type: ignore[arg-type]
+    assert excinfo.value.__cause__ is None
+    assert str(excinfo.value) == "Geocoding service unavailable"

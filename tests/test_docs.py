@@ -70,6 +70,8 @@ def test_hourly_instructions_document_rolling_units_and_metadata() -> None:
         "weather_code",
         "is_day",
         "offset-aware",
+        "interval ending at the timestamp",
+        "already elapsed interval",
     ]:
         assert term in text, term
 

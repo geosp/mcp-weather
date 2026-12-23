@@ -16,6 +16,7 @@ from mcp_weather.features.hourly_weather.models import (
 from mcp_weather.location_data import LocationData
 from mcp_weather.server import WeatherMCPServer, WeatherMCPService
 from mcp_weather.shared.correlation import get_request_id
+from mcp_weather.shared.http_utils import MalformedProviderPayloadError
 from mcp_weather.shared.models import (
     Coordinates,
     Measurement,
@@ -487,3 +488,21 @@ async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
     ]
     assert records
     assert all(getattr(record, "request_id", None) == request_id for record in records)
+
+
+@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+async def test_malformed_provider_maps_to_internal_error(
+    monkeypatch: pytest.MonkeyPatch, tool_name: str
+) -> None:
+    error = MalformedProviderPayloadError("malformed")
+    if tool_name == "get_hourly_weather":
+        app = build_app(monkeypatch, weather_error=error)
+        arguments = {"location": "Tallahassee"}
+    else:
+        app = build_app(monkeypatch, geocode_error=error)
+        arguments = {"location": "Tallahassee"}
+    async with Client(app) as client:
+        result = await client.call_tool(tool_name, arguments, raise_on_error=False)
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "internal_error"

@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -22,20 +23,25 @@ TZ_NY = ZoneInfo("America/New_York")
 
 
 class FakeContent:
-    def __init__(self, raw: bytes) -> None:
+    def __init__(self, raw: bytes, chunk_size: int = 7) -> None:
         self._raw = raw
+        self._chunk_size = chunk_size
+        self._offset = 0
 
     async def read(self, n: int = -1) -> bytes:
-        return self._raw if n < 0 else self._raw[:n]
+        if self._offset >= len(self._raw):
+            return b""
+        limit = self._chunk_size if n < 0 else min(n, self._chunk_size)
+        piece = self._raw[self._offset : self._offset + limit]
+        self._offset += len(piece)
+        return piece
 
 
 class FakeResponse:
     def __init__(self, status: int = 200, payload: dict | None = None, raw: bytes | None = None):
         self.status = status
         self._payload = payload if payload is not None else {}
-        self.content = FakeContent(
-            raw if raw is not None else __import__("json").dumps(self._payload).encode()
-        )
+        self.content = FakeContent(raw if raw is not None else json.dumps(self._payload).encode())
 
 
 class FakeResponseContext:
@@ -651,3 +657,95 @@ def test_build_hourly_forecast_empty_dict_now_fails() -> None:
         make_service()._build_hourly_forecast(
             {}, TZ_NY, datetime(2026, 1, 1, tzinfo=UTC), 12, "metric"
         )
+
+
+async def test_dst_fall_back_service_serializes_repeated_hour(monkeypatch) -> None:
+    now = datetime(2026, 11, 1, 4, 30, tzinfo=UTC)  # 00:30 EDT
+    service = make_service(clock=lambda: now)
+    payload = provider_payload(
+        start_utc=datetime(2026, 11, 1, 4, 0, tzinfo=UTC),
+        timezone="America/New_York",
+        current_epoch=int(now.timestamp()),
+        current_weather_overrides={"time": int(now.timestamp())},
+    )
+    wire_weather(monkeypatch, service, payload)
+    response = await service.get_weather("Tallahassee")
+    times = [item.time for item in response.hourly_forecast]
+    assert len(times) == 12
+    assert times[0] == "2026-11-01T01:00:00-04:00"
+    assert times[1] == "2026-11-01T01:00:00-05:00"
+    assert len(set(times)) == 12
+
+
+async def test_dst_spring_forward_service_exact_count_and_offset(monkeypatch) -> None:
+    now = datetime(2026, 3, 8, 6, 30, tzinfo=UTC)  # 01:30 EST
+    service = make_service(clock=lambda: now)
+    payload = provider_payload(
+        start_utc=datetime(2026, 3, 8, 6, 0, tzinfo=UTC),
+        timezone="America/New_York",
+        current_epoch=int(now.timestamp()),
+        current_weather_overrides={"time": int(now.timestamp())},
+    )
+    wire_weather(monkeypatch, service, payload)
+    response = await service.get_weather("Tallahassee")
+    times = [item.time for item in response.hourly_forecast]
+    assert len(times) == 12
+    assert times[0] == "2026-03-08T03:00:00-04:00"
+    assert all(time.endswith("-04:00") for time in times)
+
+
+async def test_fractional_offset_service_serializes_ist_offset(monkeypatch) -> None:
+    now = datetime(2026, 12, 22, 5, 0, tzinfo=UTC)  # 10:30 IST
+    service = make_service(clock=lambda: now)
+    payload = provider_payload(
+        start_utc=datetime(2026, 12, 22, 4, 30, tzinfo=UTC),
+        timezone="Asia/Kolkata",
+        current_epoch=int(now.timestamp()),
+        current_weather_overrides={"time": int(now.timestamp())},
+    )
+    wire_weather(
+        monkeypatch,
+        service,
+        payload,
+        location=location_data(country_code="IN", country="India", timezone="Asia/Kolkata"),
+    )
+    response = await service.get_weather("Kolkata")
+    times = [item.time for item in response.hourly_forecast]
+    assert len(times) == 12
+    assert times[0] == "2026-12-22T11:00:00+05:30"
+    assert response.current_conditions.time == "2026-12-22T10:30:00+05:30"
+
+
+async def test_request_crossing_hour_keeps_first_upcoming_hour(monkeypatch) -> None:
+    clock_values = iter(
+        [
+            datetime(2026, 12, 22, 15, 59, 59, tzinfo=UTC),
+            datetime(2026, 12, 22, 16, 0, 1, tzinfo=UTC),
+        ]
+    )
+    service = make_service(clock=lambda: next(clock_values))
+    payload = provider_payload(
+        start_utc=datetime(2026, 12, 22, 15, 0, tzinfo=UTC),
+        current_epoch=int(datetime(2026, 12, 22, 15, 59, 59, tzinfo=UTC).timestamp()),
+    )
+    wire_weather(monkeypatch, service, payload)
+    response = await service.get_weather("Tallahassee")
+    assert response.hourly_forecast[0].time == "2026-12-22T11:00:00-05:00"
+
+
+async def test_service_rejects_hours_outside_bounds_before_network(monkeypatch) -> None:
+    service = make_service()
+    session = wire_weather(monkeypatch, service)
+    for hours in (0, 49, True):
+        with pytest.raises(ValueError, match="Hours"):
+            await service.get_weather("Tallahassee", hours=hours)  # type: ignore[arg-type]
+    assert session.calls == []
+
+
+async def test_missing_unit_metadata_key_is_malformed(monkeypatch) -> None:
+    service = make_service()
+    payload = provider_payload()
+    del payload["hourly_units"]["snow_depth"]  # type: ignore[union-attr]
+    wire_weather(monkeypatch, service, payload)
+    with pytest.raises(MalformedProviderPayloadError):
+        await service.get_weather("Tallahassee")

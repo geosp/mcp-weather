@@ -77,7 +77,7 @@ _SECTION_KEYS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-_US_COUNTRY_NAMES = {"united states", "united states of america", "usa", "us"}
+_US_COUNTRY_NAMES = {"united states", "united states of america", "usa"}
 
 
 def normalize_country_code(value: object) -> str | None:

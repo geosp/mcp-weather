@@ -21,7 +21,10 @@ Features:
 Data Source:
     Open-Meteo API (https://open-meteo.com)
     Current conditions are model-derived estimates from Open-Meteo, not station observations.
-    Hourly values are model forecasts for the provider timestamps.
+    Hourly values are model forecasts for the provider timestamps. Open-Meteo hourly
+    precipitation, precipitation probability, wind gusts, and UV values may describe the
+    interval ending at the timestamp; the first selected timestamp may summarize part of an
+    already elapsed interval. Do not relabel past-period aggregates as future-period measurements.
 
 Args:
     location (str): City name or "City, Country"/"City, State, USA" location string

@@ -41,6 +41,7 @@ from mcp_weather.shared.time_utils import (
     current_age_seconds,
     ensure_utc,
     epoch_to_utc,
+    format_epoch_local,
     format_utc,
     next_local_hour_boundary,
     parse_zoneinfo,
@@ -141,6 +142,11 @@ class WeatherService:
             raise ValueError("Location name too long (max 100 characters)")
         return location
 
+    def _validate_hours(self, hours: object) -> int:
+        if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 48:
+            raise ValueError("Hours must be an integer between 1 and 48")
+        return hours
+
     def _format_weather_code(self, code: int | None) -> str | None:
         if code is None:
             return None
@@ -225,13 +231,14 @@ class WeatherService:
             current_utc = epoch_to_utc(value, "current.time")
         except ValueError as exc:
             raise MalformedProviderPayloadError(str(exc)) from None
-        return current_utc.astimezone(tz).isoformat(), current_utc
+        return format_epoch_local(current_utc.timestamp(), tz), current_utc
 
     def _build_current_conditions(
         self,
         current_data: dict[str, Any],
         tz: ZoneInfo,
         unit_system: UnitSystem = "metric",
+        parsed_time: tuple[str | None, datetime | None] | None = None,
     ) -> CurrentConditions:
         if not isinstance(current_data, dict):
             raise MalformedProviderPayloadError("current must be an object")
@@ -239,7 +246,9 @@ class WeatherService:
         profile = unit_profile(unit_system)
         weather_code = self._weather_code_or_none(current_data.get("weather_code"))
         degrees = self._number_or_none(current_data.get("wind_direction_10m"), "wind_direction_10m")
-        time_value, _ = self._parse_current_time(current_data, tz)
+        time_value, _ = (
+            parsed_time if parsed_time is not None else self._parse_current_time(current_data, tz)
+        )
 
         return CurrentConditions(
             temperature=self._measurement(current_data, "temperature_2m", profile.temperature),
@@ -275,6 +284,7 @@ class WeatherService:
         unit_system: UnitSystem = "metric",
         hours: int = 12,
     ) -> dict[str, Any]:
+        hours = self._validate_hours(hours)
         params: dict[str, str | int | float] = {
             "latitude": latitude,
             "longitude": longitude,
@@ -372,7 +382,7 @@ class WeatherService:
             dt = epochs[index]
             forecast.append(
                 HourlyForecast(
-                    time=dt.astimezone(tz).isoformat(),
+                    time=format_epoch_local(dt.timestamp(), tz),
                     temperature=Measurement(
                         value=self._array_number(temps, index, "temperature_2m"),
                         unit=profile.temperature,
@@ -443,8 +453,10 @@ class WeatherService:
         units: UnitChoice = "metric",
     ) -> WeatherResponse:
         location = self._validate_location(location)
+        hours = self._validate_hours(hours)
         with request_context() as request_id:
             correlation_log(logger, logging.INFO, f"Fetching weather for: {location}")
+            request_time = ensure_utc(self._clock())
 
             async with ClientSession() as session:
                 location_data = await self.geocoding_service.get_location_coordinates(
@@ -468,8 +480,6 @@ class WeatherService:
                 )
 
             retrieved_at = ensure_utc(self._clock())
-            if not isinstance(weather_data, dict):
-                raise MalformedProviderPayloadError("weather response must be an object")
             current_data = weather_data.get("current")
             hourly_data = weather_data.get("hourly")
             if not isinstance(current_data, dict) or not isinstance(hourly_data, dict):
@@ -481,9 +491,12 @@ class WeatherService:
                 raise MalformedProviderPayloadError("weather response has no valid timezone")
 
             validate_provider_units(weather_data, unit_system, ("current", "hourly"))
-            current_conditions = self._build_current_conditions(current_data, tz, unit_system)
-            _, current_dt = self._parse_current_time(current_data, tz)
-            boundary = next_local_hour_boundary(retrieved_at, tz)
+            parsed_time = self._parse_current_time(current_data, tz)
+            current_conditions = self._build_current_conditions(
+                current_data, tz, unit_system, parsed_time
+            )
+            _, current_dt = parsed_time
+            boundary = next_local_hour_boundary(request_time, tz)
             hourly_forecast = self._build_hourly_forecast(
                 hourly_data, tz, boundary, hours, unit_system
             )

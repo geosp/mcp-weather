@@ -35,7 +35,10 @@ class HourlyWeatherRequest(WeatherRequest):
 
 
 class ForecastRequest(WeatherRequest):
-    """Request model for extended forecast"""
+    """Deprecated legacy request model for extended forecasts.
+
+    Use HourlyWeatherRequest or DailyWeatherRequest for new code.
+    """
 
     days: int = Field(default=1, ge=1, le=7, description="Number of forecast days (1-7)")
 
@@ -57,7 +60,7 @@ class CurrentConditions(BaseModel):
     wind: WindData = Field(..., description="Wind information")
     weather: str | None = Field(..., description="Weather description")
     weather_code: int | None = Field(..., description="WMO weather code")
-    time: str | None = Field(..., description="Model valid time (ISO format, offset-aware)")
+    time: str | None = Field(..., description="Model valid time (offset-aware ISO format)")
     is_day: bool | None = Field(..., description="Whether it is daytime")
     cloud_cover: Measurement = Field(..., description="Cloud cover")
     uv_index: Measurement = Field(..., description="UV index")
@@ -88,7 +91,7 @@ class CurrentConditions(BaseModel):
 class HourlyForecast(BaseModel):
     """Hourly forecast data point"""
 
-    time: str = Field(..., description="Forecast time (ISO format)")
+    time: str = Field(..., description="Forecast time (offset-aware ISO format)")
     temperature: Measurement = Field(..., description="Temperature forecast")
     precipitation_probability: Measurement = Field(..., description="Chance of precipitation")
     precipitation: Measurement = Field(..., description="Expected precipitation amount")

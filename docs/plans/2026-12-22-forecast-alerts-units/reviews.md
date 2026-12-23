@@ -239,3 +239,21 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-06
 
 ## 2026-12-23 · approved · plan
 Approved the plan and all four phases (design review passed, round 6; no waiver).
+
+## 2026-12-23 · impl-review · phase 01 · round 1 · changes-requested
+Diff base: `3a64940`; reviewed `da5e8f8`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-contract.md`, `impl-review-01-phase01-failure-and-retry.md`, `impl-review-01-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| I1 | Blocker | contract, failure, scope | `read_provider_json` single `content.read(max_bytes+1)` returns only one buffered chunk, truncating chunked/streamed responses; fallback `response.json()` is unbounded and misses JSON decode mapping | fixed: http_utils._read_bounded loops read() to EOF with cap; tests chunked/json decode |
+| I2 | Major | contract, failure, scope | Response cap uses 2,000,000 decimal bytes instead of 2 MiB (2,097,152) | fixed: MAX_PROVIDER_RESPONSE_BYTES 2*1024*1024; boundary tests |
+| I3 | Major | contract | Hourly instructions omit native interval semantics (aggregated interval ending at timestamp; first timestamp may summarize elapsed interval; do not relabel past-period aggregates) | fixed: instructions native interval semantics; test_docs assertions |
+| I4 | Major | contract, scope | DST/fractional-service tests incomplete: fall-back and Kolkata only test boundary helper; spring-forward service asserts only first entry, not exact count/offsets/no duplication | fixed: service-level fall-back/spring/Kolkata exact count/offset tests |
+| I5 | Major | contract | No `tzdata` dependency/install or CI check; missing system tzdata normalizes valid IANA zones to auto and fails forecasts | fixed: tzdata>=2024.1 dependency and uv.lock update |
+| I6 | Minor | contract, scope | Malformed-provider assertions stop at service exception; no wire-tool `internal_error` tests; geocoding body-read ClientError/log-sentinel paths untested | fixed: wire malformed internal_error tests, geocoding body-read ClientError test, log-redaction tests |
+| I7 | Minor | contract | Unit metadata validation requires every key even when value array absent; missing-value null behavior and unit-key requirement not pinned/documented | fixed: documented strict unit metadata requirement, missing-key test |
+| I8 | Minor | contract | Boundary and retrieved_at sampled after network call; request crossing local hour can skip the first upcoming hour | fixed: request_time captured before fetch used for boundary; crossing-hour test |
+| I9 | Minor | scope | Direct `get_weather`/`_fetch_weather` accepts hours outside 1-48 and sends forecast_hours >50 before response validation | fixed: service validates hours 1-48 before network; test |
+| I10 | Nit | contract | `format_epoch_local` unused; duplicated epoch formatting; current time parsed twice; unreachable top-level dict check; model descriptions stale; legacy `us` country name not in plan D3; `ForecastRequest` lacks deprecation marker | fixed: format helper/parse once/dead check/model descriptions/legacy country/deprecation docstring |
