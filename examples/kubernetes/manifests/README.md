@@ -60,8 +60,12 @@ env:
 ### 3. Update Container Image / Version (Optional)
 
 The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http --no-auth`.
-Pin a git reference (e.g. `git+https://github.com/geosp/mcp-weather@v0.4.0`) and/or an image tag
-instead of `master`.
+Pin a git reference (e.g. `git+https://github.com/geosp/mcp-weather@v0.5.0`) and/or an image tag
+instead of `master`. NWS settings default to `WEATHER_NWS_ALERTS_URL=https://api.weather.gov/alerts/active`,
+`WEATHER_NWS_POINTS_URL=https://api.weather.gov/points`, and a package-version derived
+`WEATHER_NWS_USER_AGENT` (`mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)`); override
+them in `02-deployment.yaml` only when needed. Alert lookups make up to three uncached upstream
+requests (fresh geocoding + up to two `api.weather.gov` requests) and bypass the geocoding cache.
 
 ### 4. Adjust Resources (Optional)
 

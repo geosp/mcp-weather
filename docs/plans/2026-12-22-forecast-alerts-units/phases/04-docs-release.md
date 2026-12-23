@@ -20,7 +20,7 @@ PR linked to issue #7 is prepared.
 
 ## Tasks
 
-- [ ] 4.1 Update `README.md`, `QUICKSTART.md`, `AGENTS.md` status, module READMEs, configuration
+- [x] 4.1 Update `README.md`, `QUICKSTART.md`, `AGENTS.md` status, module READMEs, configuration
   reference (including `WEATHER_NWS_*` settings/defaults in deployment examples/manifests),
   client script/tool docs, examples/compose/Kubernetes READMEs, and launch-doc lists for all four
   tools, units/auto mapping, rolling/daily semantics, alert status/coverage/ordering/limits,
@@ -29,7 +29,7 @@ PR linked to issue #7 is prepared.
   `docs/decision-log.md` qualifies both earlier provider rows (R9 part, D7, D8). Extend
   `tests/test_docs.py` pytest content/stale assertions for module READMEs/compose/version/launch
   paths and instruction wording. Verify: doc/client/config tests and stale-pattern checks pass.
-- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from
+- [x] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from
   uv==0.13.5 uv lock` (document command in root `AGENTS.md` if missing), ensure `tzdata`
   dependency/CI check if system tzdata is absent, update version examples/tests, and assert default
   `nws_user_agent` derives from package version via existing `importlib.metadata.version`/

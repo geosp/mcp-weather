@@ -58,6 +58,17 @@ def test_nws_config_defaults_and_env_overrides(monkeypatch) -> None:
     assert overridden.nws_user_agent == "test-agent/1.0"
 
 
+def test_nws_user_agent_matches_installed_package_metadata() -> None:
+    from importlib.metadata import version
+
+    import mcp_weather
+
+    assert mcp_weather.__version__ == version("mcp-weather") == "0.5.0"
+    assert WeatherAPIConfig().nws_user_agent == (
+        f"mcp-weather/{mcp_weather.__version__} (https://github.com/geosp/mcp-weather)"
+    )
+
+
 def test_nws_user_agent_uses_package_version_fallback(monkeypatch) -> None:
     monkeypatch.delenv("WEATHER_NWS_USER_AGENT", raising=False)
     monkeypatch.setattr("mcp_weather.__version__", "0.0.0")

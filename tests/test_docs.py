@@ -191,3 +191,174 @@ def test_module_readmes_and_compose_reference_all_features() -> None:
         "WEATHER_NWS_USER_AGENT",
     ]:
         assert variable in compose, variable
+
+
+def test_readme_documents_four_tool_contract_units_alerts_and_limits() -> None:
+    text = " ".join((ROOT / "README.md").read_text().split())
+    for term in [
+        "get_hourly_weather",
+        "get_daily_weather",
+        "get_weather_alerts",
+        "geocode_location",
+        "metric",
+        "imperial",
+        "auto",
+        "unit_system",
+        "rolling",
+        "1-48",
+        "1-16",
+        "default 7",
+        "offset-aware",
+        "success",
+        "unavailable",
+        "unsupported",
+        (
+            "US National Weather Service active alerts by point (county and forecast zones); "
+            "not exhaustive of all official products"
+        ),
+        "severity",
+        "urgency",
+        "ends",
+        "expires",
+        "Future-onset",
+        "no active alerts",
+        "never infer an all-clear",
+        "up to three uncached upstream requests",
+        "fresh geocoding",
+        "never cached",
+        "bounded",
+        "2 MiB",
+        "15s",
+        "10s total",
+        "5s connect",
+        "WEATHER_NWS_ALERTS_URL",
+        "WEATHER_NWS_POINTS_URL",
+        "WEATHER_NWS_USER_AGENT",
+        "https://api.weather.gov/alerts/active",
+        "https://api.weather.gov/points",
+        "mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)",
+        "geocoding-api.open-meteo.com",
+        "api.weather.gov",
+        "api.open-meteo.com",
+        "retrieved_at",
+        "forecast_source",
+        "data_source",
+        "current_source",
+        "request_id",
+        "Nullable",
+        "fixed request-time UTC offset",
+        "DST",
+        "not exhaustive",
+        "malformed geocoding",
+        "v0.5.0",
+    ]:
+        assert term in text, term
+
+
+def test_quickstart_documents_four_tools_and_nws_defaults() -> None:
+    text = " ".join((ROOT / "QUICKSTART.md").read_text().split())
+    for term in [
+        "get_hourly_weather",
+        "get_daily_weather",
+        "get_weather_alerts",
+        "geocode_location",
+        "metric",
+        "imperial",
+        "auto",
+        "get_instructions",
+        "WEATHER_NWS_ALERTS_URL",
+        "WEATHER_NWS_POINTS_URL",
+        "WEATHER_NWS_USER_AGENT",
+        "https://api.weather.gov/alerts/active",
+        "https://api.weather.gov/points",
+        "mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)",
+        "up to three uncached upstream requests",
+        "success",
+        "unavailable",
+        "unsupported",
+    ]:
+        assert term in text, term
+
+
+def test_examples_and_manifests_document_nws_defaults_and_version() -> None:
+    for relative in [
+        "examples/README.md",
+        "examples/kubernetes/README.md",
+        "examples/kubernetes/manifests/README.md",
+        "examples/kubernetes/manifests/mcp-dynamic/README.md",
+    ]:
+        text = " ".join((ROOT / relative).read_text().split())
+        for term in [
+            "WEATHER_NWS_ALERTS_URL",
+            "https://api.weather.gov/alerts/active",
+            "WEATHER_NWS_POINTS_URL",
+            "https://api.weather.gov/points",
+            "WEATHER_NWS_USER_AGENT",
+            "mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)",
+            "v0.5.0",
+            "api.weather.gov",
+        ]:
+            assert term in text, (relative, term)
+        assert "v0.4.0" not in text, relative
+    for relative in [
+        "examples/kubernetes/manifests/mcp-dynamic/02-deployment.yaml",
+        "examples/kubernetes/weather-mcp-mcp.yml",
+    ]:
+        text = (ROOT / relative).read_text()
+        assert "WEATHER_NWS_ALERTS_URL" in text
+        assert "https://api.weather.gov/alerts/active" in text
+        assert "WEATHER_NWS_POINTS_URL" in text
+        assert "https://api.weather.gov/points" in text
+        assert "WEATHER_NWS_USER_AGENT" in text
+    compose = (ROOT / "compose.yaml").read_text()
+    for term in [
+        "WEATHER_NWS_ALERTS_URL",
+        "WEATHER_NWS_POINTS_URL",
+        "WEATHER_NWS_USER_AGENT",
+        "https://api.weather.gov/alerts/active",
+        "https://api.weather.gov/points",
+        "mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)",
+        "v0.5.0",
+        "up to three uncached upstream requests",
+    ]:
+        assert term in compose, term
+    assert "v0.4.0" not in compose
+
+
+def test_agents_documents_ci_pinned_relock_command() -> None:
+    text = (ROOT / "AGENTS.md").read_text()
+    assert "uvx --from uv==0.13.5 uv lock" in text
+    assert "2026-12-22-forecast-alerts-units" in text
+    assert "closed" in text
+
+
+def test_client_script_exercises_all_four_tools_and_alert_status() -> None:
+    text = (ROOT / "tools/test_weather_mcp_client.py").read_text()
+    for term in [
+        "get_hourly_weather",
+        "get_daily_weather",
+        "get_weather_alerts",
+        "geocode_location",
+        "unit_system",
+        "request_id",
+        "status",
+        "unavailable",
+        "unsupported",
+        "Alerts could not be checked",
+    ]:
+        assert term in text, term
+
+
+def test_module_readmes_and_compose_have_no_stale_launch_patterns() -> None:
+    for relative in [
+        "mcp_weather/README.md",
+        "mcp_weather/features/README.md",
+        "mcp_weather/shared/README.md",
+        "compose.yaml",
+    ]:
+        text = (ROOT / relative).read_text()
+        assert "/mcp/" not in text, relative
+        assert "exposes two tools" not in text, relative
+        assert "get_hourly_weather(location) and geocode_location" not in text, relative
+    for relative in ["mcp_weather/README.md", "mcp_weather/features/README.md", "compose.yaml"]:
+        assert "0.5.0" in (ROOT / relative).read_text(), relative

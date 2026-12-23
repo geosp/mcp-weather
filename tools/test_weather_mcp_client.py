@@ -2,7 +2,9 @@
 """
 Test script for the Weather MCP Server over HTTP.
 
-Tests MCP protocol connection and weather tool functionality.
+Exercises the four tools: get_hourly_weather, get_daily_weather, get_weather_alerts,
+and geocode_location. Typed alert statuses (success/unavailable/unsupported) are
+reported without treating unavailable/unsupported as a crash.
 
 Requirements:
     - Server running with HTTP transport: uv run mcp-weather --mode http --no-auth
@@ -25,6 +27,13 @@ from typing import Any
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
+EXPECTED_TOOLS = (
+    "get_hourly_weather",
+    "get_daily_weather",
+    "get_weather_alerts",
+    "geocode_location",
+)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Test Weather MCP Server")
@@ -42,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def extract_weather_data(result: Any) -> tuple[dict[str, Any] | None, str | None]:
+def extract_structured_content(result: Any) -> tuple[dict[str, Any] | None, str | None]:
     if result.is_error:
         error = (result.structured_content or {}).get("error", {})
         return (
@@ -51,8 +60,28 @@ def extract_weather_data(result: Any) -> tuple[dict[str, Any] | None, str | None
         )
     data = result.structured_content
     if not data:
-        return None, "No structured weather data returned"
+        return None, "No structured data returned"
     return data, None
+
+
+def measurement_text(measurement: dict[str, Any]) -> str:
+    value = measurement.get("value")
+    unit = measurement.get("unit", "")
+    if value is None:
+        return f"n/a {unit}".strip()
+    return f"{value} {unit}".strip()
+
+
+async def call_tool_data(
+    client: Client,
+    name: str,
+    arguments: dict[str, Any],
+    timeout: float = 15.0,
+) -> tuple[dict[str, Any] | None, str | None]:
+    result = await asyncio.wait_for(
+        client.call_tool(name, arguments, raise_on_error=False), timeout=timeout
+    )
+    return extract_structured_content(result)
 
 
 async def run_weather_mcp_test(
@@ -79,48 +108,114 @@ async def run_weather_mcp_test(
             print("Available Tools")
             print("-" * 70)
             tools = await asyncio.wait_for(client.list_tools(), timeout=10.0)
+            names = {tool.name for tool in tools}
             for tool in tools:
                 print(f"- {tool.name}")
                 if hasattr(tool, "description") and tool.description:
                     desc = tool.description.split("\n")[0]
                     print(f"  {desc[:100]}")
+            missing = [name for name in EXPECTED_TOOLS if name not in names]
+            if missing:
+                print(f"\nMissing expected tools: {', '.join(missing)}")
+                return False
 
             print("\n" + "=" * 70)
-            print("Testing Weather Tool")
+            print("Hourly Weather")
             print("-" * 70)
             print(f"Location: {location}")
-
-            result = await asyncio.wait_for(
-                client.call_tool(
-                    "get_hourly_weather", {"location": location}, raise_on_error=False
-                ),
-                timeout=15.0,
+            hourly, error_message = await call_tool_data(
+                client, "get_hourly_weather", {"location": location}
             )
-
-            weather_data, error_message = extract_weather_data(result)
             if error_message is not None:
                 print(error_message)
                 return False
-            assert weather_data is not None
+            assert hourly is not None
+            current = hourly["current_conditions"]
+            print(f"Resolved: {hourly['location']}, {hourly.get('country', '')}")
+            print(f"Unit system: {hourly['unit_system']} | Timezone: {hourly['timezone']}")
+            print(f"Conditions: {current['weather'] or 'unknown'}")
+            print(f"Temperature: {measurement_text(current['temperature'])}")
+            print(f"Feels like: {measurement_text(current['feels_like'])}")
+            print(f"Humidity: {measurement_text(current['humidity'])}")
+            wind = current["wind"]
+            print(f"Wind: {wind['speed']} {wind['unit']} {wind['direction'] or 'n/a'}")
+            print("Next 3 hours:")
+            for hour in hourly["hourly_forecast"][:3]:
+                print(
+                    f"  {hour['time']}: {measurement_text(hour['temperature'])}, "
+                    f"{hour['weather'] or 'unknown'}"
+                )
+            print(f"request_id: {hourly['request_id']}")
 
-            resolved_location = weather_data["location"]
-            country = weather_data.get("country", "")
-            current = weather_data["current_conditions"]
-            print("\nCurrent Weather")
-            print(f"{'-' * 70}")
-            print(f"Location: {resolved_location}, {country}")
-            temp = current["temperature"]["value"]
-            feels_like = current["feels_like"]["value"]
-            print(f"Temperature: {temp}C (feels like {feels_like}C)")
-            print(f"Conditions: {current['weather']}")
-            print(f"Humidity: {current['humidity']['value']}%")
-            print(f"Wind: {current['wind']['speed']} km/h {current['wind']['direction']}")
+            print("\n" + "=" * 70)
+            print("Daily Weather")
+            print("-" * 70)
+            daily, error_message = await call_tool_data(
+                client, "get_daily_weather", {"location": location, "days": 3}
+            )
+            if error_message is not None:
+                print(error_message)
+                return False
+            assert daily is not None
+            print(
+                f"Unit system: {daily['unit_system']} | Requested days: {daily['requested_days']}"
+            )
+            print(f"request_id: {daily['request_id']}")
+            for day in daily["daily_forecast"]:
+                print(
+                    f"  {day['date']}: max {measurement_text(day['temperature_max'])}, "
+                    f"min {measurement_text(day['temperature_min'])}, "
+                    f"precip max {measurement_text(day['precipitation_probability_max'])}, "
+                    f"{day['weather'] or 'unknown'}"
+                )
 
-            forecast = weather_data["hourly_forecast"][:3]
-            print("\nNext 3 Hours")
-            print(f"{'-' * 70}")
-            for hour in forecast:
-                print(f"{hour['time']}: {hour['temperature']['value']}C, {hour['weather']}")
+            print("\n" + "=" * 70)
+            print("Weather Alerts (US NWS)")
+            print("-" * 70)
+            alerts_data, error_message = await call_tool_data(
+                client, "get_weather_alerts", {"location": location}, timeout=25.0
+            )
+            if error_message is not None:
+                print(error_message)
+                return False
+            assert alerts_data is not None
+            status = alerts_data["status"]
+            coverage = alerts_data["coverage"]
+            print(f"Status: {status} | Provider: {alerts_data['provider']}")
+            print(f"Coverage supported: {coverage['supported']} | Office: {coverage['office']}")
+            print(f"Timezone: {alerts_data['timezone']} | request_id: {alerts_data['request_id']}")
+            if status == "success":
+                active = alerts_data["alerts"] or []
+                print(f"Active alerts: {len(active)}")
+                for alert in active[:3]:
+                    print(
+                        f"  {alert['severity'] or 'unknown'} / {alert['urgency'] or 'unknown'}: "
+                        f"{alert['event'] or 'unknown'} | onset={alert['onset']} "
+                        f"ends={alert['ends']} expires={alert['expires']}"
+                    )
+                if not active:
+                    print("No active alerts reported by NWS as of retrieved_at.")
+            elif status == "unavailable":
+                print("Alerts could not be checked; do not treat this as no active alerts.")
+            else:
+                print("NWS does not support this location; do not treat this as no active alerts.")
+
+            print("\n" + "=" * 70)
+            print("Geocode Location")
+            print("-" * 70)
+            geocode, error_message = await call_tool_data(
+                client, "geocode_location", {"location": location}, timeout=10.0
+            )
+            if error_message is not None:
+                print(error_message)
+                return False
+            assert geocode is not None
+            coordinates = geocode["coordinates"]
+            print(
+                f"{geocode['location']}, {geocode.get('country', '')} | "
+                f"{geocode['timezone']} | {coordinates['latitude']}, {coordinates['longitude']}"
+            )
+            print(f"request_id: {geocode['request_id']}")
 
             print("\nAll tests passed!")
             return True

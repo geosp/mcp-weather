@@ -5,7 +5,10 @@ This document explains the feature-based architecture implemented in the MCP Wea
 ## Overview
 
 The feature-based architecture organizes code by features rather than by technical layers.
-Each feature has its own models, tool implementation and tool instructions in a self-contained directory.
+Each feature has its own models, tool implementation and tool instructions in a self-contained
+directory. Release 0.5.0 exposes four features: hourly weather, daily weather, NWS weather
+alerts, and geocoding, all returning typed `structuredContent` with per-call `request_id` and
+documented units, timestamps, provenance, and alert status semantics.
 
 ## Advantages
 

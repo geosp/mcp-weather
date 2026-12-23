@@ -25,4 +25,16 @@ def test_pyproject_pins_kit_v0_4_1_and_keeps_redis_extra() -> None:
 
 
 def test_mcp_weather_version() -> None:
-    assert metadata.version("mcp-weather") == "0.4.0"
+    assert metadata.version("mcp-weather") == "0.5.0"
+
+
+def test_tzdata_dependency_and_zoneinfo_are_available() -> None:
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
+    )
+    assert "tzdata>=2024.1" in pyproject["project"]["dependencies"]
+    assert metadata.version("tzdata")
+    from zoneinfo import ZoneInfo
+
+    assert ZoneInfo("America/New_York") is not None
+    assert ZoneInfo("Asia/Kolkata") is not None

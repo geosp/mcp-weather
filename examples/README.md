@@ -22,7 +22,7 @@ with plain manifests. See [kubernetes/README.md](kubernetes/README.md).
 ```
 GitHub Copilot ←→ VS Code MCP ←→ HTTP ←→ K-Gateway ←→ Weather Service (MCP)
                                           ↓ /weather-mcp-dynamic/*        ↓
-                                                                    Open-Meteo API
+                                                       Open-Meteo API + NWS API (api.weather.gov)
 ```
 
 **Quick Start:**
@@ -61,7 +61,26 @@ service_port: 3001
 
 The container runs `uvx --from git+https://github.com/geosp/mcp-weather mcp-weather --mode http --no-auth ...`,
 so the code is loaded from GitHub at startup: change the git reference to deploy a different
-version without rebuilding the image.
+version without rebuilding the image (for example pin `@v0.5.0`).
+
+NWS settings are optional and default to the public endpoints; set these in the container
+environment only to override them:
+
+```yaml
+env:
+  - name: WEATHER_NWS_ALERTS_URL
+    value: "https://api.weather.gov/alerts/active"
+  - name: WEATHER_NWS_POINTS_URL
+    value: "https://api.weather.gov/points"
+  - name: WEATHER_NWS_USER_AGENT
+    value: "mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)"
+```
+
+The default `WEATHER_NWS_USER_AGENT` derives from the package version if unset. Forecast tools
+call `geocoding-api.open-meteo.com` and `api.open-meteo.com`; alert calls bypass the geocoding
+cache, are never cached, and make up to three uncached upstream requests (fresh geocoding plus up
+to two `api.weather.gov` requests). Allow egress to both Open-Meteo and `api.weather.gov` in
+network policies.
 
 By default the geocoding cache is in memory, per pod. To share it in Redis instead, install the
 extra and select the backend in the container spec:

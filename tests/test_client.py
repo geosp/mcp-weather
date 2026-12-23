@@ -23,22 +23,22 @@ def test_parser_defaults_to_mcp_endpoint(monkeypatch) -> None:
     assert args.url == "http://localhost:3000/mcp"
 
 
-def test_extract_weather_data_success() -> None:
+def test_extract_structured_content_success() -> None:
     result = SimpleNamespace(is_error=False, structured_content={"location": "Tallahassee"})
 
-    data, error = load_client().extract_weather_data(result)
+    data, error = load_client().extract_structured_content(result)
 
     assert data == {"location": "Tallahassee"}
     assert error is None
 
 
-def test_extract_weather_data_structured_error() -> None:
+def test_extract_structured_content_structured_error() -> None:
     result = SimpleNamespace(
         is_error=True,
         structured_content={"error": {"code": "tool_error", "message": "Invalid location"}},
     )
 
-    data, error = load_client().extract_weather_data(result)
+    data, error = load_client().extract_structured_content(result)
 
     assert data is None
     assert error == "Tool error [tool_error]: Invalid location"

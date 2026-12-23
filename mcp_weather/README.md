@@ -7,6 +7,11 @@ features rather than by technical layers, making it easier to maintain and exten
 infrastructure (base classes, CLI, config, cache) comes from
 [mcp-service-kit](https://github.com/geosp/mcp-service-kit).
 
+Release 0.5.0 provides four tools with typed outputs: rolling hourly forecasts, daily forecasts,
+authoritative US NWS weather alerts with typed status/coverage, and geocoding. Forecast tools
+support explicit `metric`/`imperial`/`auto` units, offset-aware timestamps, provenance, and
+per-call `request_id`; alerts bypass the geocoding cache and are never cached.
+
 ## Architecture
 
 ```
