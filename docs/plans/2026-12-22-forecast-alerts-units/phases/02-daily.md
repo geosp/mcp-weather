@@ -1,13 +1,13 @@
 ---
 phase: 2
 title: Daily forecasts
-status: draft
+status: approved
 branch: null
 base: null
 delivers: [R2, R3]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
-approved: null
+approved: 2026-12-23
 ---
 
 # Phase 02 · Daily forecasts

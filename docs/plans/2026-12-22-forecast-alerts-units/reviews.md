@@ -236,3 +236,6 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-06
 | K11 | Minor | zoom | `country_code` accepted format/normalization undefined for US auto detection | fixed: Terms/Assumptions/notes/phases normalize country_code uppercase ISO alpha-2 or None with lowercase/invalid tests |
 | K12 | Minor | zoom | `tzdata` dependency/CI check deferred to phase 4, but phase 1 needs ZoneInfo/IANA validation | fixed: phase 1 task 1.1 includes tzdata dependency/CI check; phase 4 verifies |
 | K13 | Nit | zoom | Notes D3 unit-validation sentence omits %/°/UV metadata even though D6 says validate when present | fixed: notes D3 validates %/°/UV metadata when present; plan D6 updated |
+
+## 2026-12-23 · approved · plan
+Approved the plan and all four phases (design review passed, round 6; no waiver).

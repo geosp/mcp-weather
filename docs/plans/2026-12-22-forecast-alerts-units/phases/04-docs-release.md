@@ -1,13 +1,13 @@
 ---
 phase: 4
 title: Docs, release, live verification, and final review
-status: draft
+status: approved
 branch: null
 base: null
 delivers: [R9, R10]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
-approved: null
+approved: 2026-12-23
 ---
 
 # Phase 04 · Docs, release, live verification, and final review

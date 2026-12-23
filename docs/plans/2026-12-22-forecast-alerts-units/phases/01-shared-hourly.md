@@ -1,13 +1,13 @@
 ---
 phase: 1
 title: Shared foundations and rolling hourly forecast
-status: draft
+status: approved
 branch: null
 base: null
 delivers: [R1, R4]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
-approved: null
+approved: 2026-12-23
 ---
 
 # Phase 01 · Shared foundations and rolling hourly forecast

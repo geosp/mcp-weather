@@ -1,12 +1,12 @@
 ---
 title: Forecast timing, daily forecasts, alerts, units, and metadata
-status: draft
+status: approved
 created: 2026-12-22
 updated: 2026-12-23
 risk: rigorous
 triggers: [architecture, public-contract]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
-approved: null
+approved: 2026-12-23
 adr_review: null
 ---
 
@@ -286,10 +286,10 @@ No data/cache migration: geocoding entries stay compatible; alerts are not cache
 
 | Phase | Title | Status | Tasks |
 | --- | --- | --- | --- |
-| 01 | Shared foundations and rolling hourly forecast | draft | 0/5 |
-| 02 | Daily forecasts | draft | 0/4 |
-| 03 | Authoritative NWS weather alerts | draft | 0/4 |
-| 04 | Docs, release, live verification, and final review | draft | 0/4 |
+| 01 | Shared foundations and rolling hourly forecast | approved | 0/5 |
+| 02 | Daily forecasts | approved | 0/4 |
+| 03 | Authoritative NWS weather alerts | approved | 0/4 |
+| 04 | Docs, release, live verification, and final review | approved | 0/4 |
 
 ## Decision log
 
