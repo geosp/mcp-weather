@@ -303,3 +303,49 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-02-p
 | L22 | Nit | scope and composition | Server registration log says weather and geocoding after adding daily | fixed: log wording includes hourly/daily weather and geocoding |
 | L23 | Nit | scope and composition | Daily metadata-mismatch test toggled only two unit keys | fixed: parametrized all daily unit keys plus missing-required-key test |
 | L24 | Nit | scope and composition | Empty `daily.time` tested only via the direct builder | fixed: service-level empty daily response test |
+
+## 2026-12-23 · impl-review · phase 03 · round 1 · changes-requested
+Diff base: `16e75d2`; reviewed `b3d9b20`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-03-phase03-contract.md`, `impl-review-03-phase03-failure-and-retry.md`, `impl-review-03-phase03-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| M1 | Major | contract, failure, scope | Overall 15s NWS deadline tested only per request, not as one shared budget across both NWS requests; default constants unpinned | fixed: cumulative points/alerts delays against a shared deadline test; constants test pins 10s/5s/15s and Accept |
+| M2 | Minor | contract | Alert `id`/`source_id` precedence when both properties.id and feature.id (and `@id`) exist untested | fixed: precedence test with both candidates; empty `@id` falls back to feature id |
+| M3 | Minor | contract, scope | Several mapped `WeatherAlert` fields (event, severity, urgency, certainty, headline, status, sent, effective) never asserted | fixed: full mapped-field assertions for both alerts |
+| M4 | Minor | contract, scope | Literal `"unknown"` sort branch, Moderate/Expected urgency ranks, and mixed-case id tie-break untested | fixed: expanded sorting fixtures with Moderate/Expected/Future/Unknown, `UNKNOWN`/`Unknown`, and mixed-case ids; round 2 added same-severity urgency ordering |
+| M5 | Minor | contract | Invalid-location test did not observe geocoding calls before NWS | fixed: geocode_calls recorded and asserted empty |
+| M6 | Minor | contract | Malformed geocoding payload propagation through real alerts service untested | fixed: service propagation test and tool-level internal_error test with sentinel log check |
+| M7 | Minor | scope | Tool logger sentinel/extra sanitization not asserted | fixed: contract test asserts no sentinel in message/extra and request ID present |
+| M8 | Minor | failure, scope | Tool/geocoding logger and extra sanitization coverage gaps | fixed: sentinel tool test and malformed geocoding tool test |
+| M9 | Nit | contract | Coverage fixed scope compared to itself; model accepted arbitrary scope | fixed: `AlertScope` Literal type, exact contract-string assertion, invalid-scope rejection test |
+| M10 | Nit | contract, failure, scope | `_classification_key` stripped whitespace, deviating from the literal R6 casefold key | fixed: removed `strip()`; comparisons use casefold only |
+| M11 | Nit | contract | Alerts-failure timezone precedence not distinguished from location fallback | fixed: alerts-failure cases with `auto` location timezone and points `America/Chicago` timezone (round 2 extended to exception path) |
+| M12 | Nit | contract, failure, scope | Cap boundary exact 2 MiB and fresh geocoding HTTP request accounting not directly tested | fixed: exact-cap success/over-cap failure tests and three-request HTTP test with geocoding + two NWS calls |
+| M13 | Nit | contract, failure | Docs tests did not pin warnings/severe/safety/briefing guidance across hourly/daily/server/alerts | fixed: server wording updated; tests assert terms in hourly/daily/server/alerts instructions and service_description |
+| M14 | Nit | contract | Shared geocoding-service identity not asserted | fixed: end-to-end test asserts alerts service reuses the shared GeocodingService |
+| M15 | Nit | contract | Malformed-provider contract test injected alerts error as internal_error, masking real typed unavailable semantics | fixed: alerts removed from that parametrization; real malformed geocoding internal_error path covered instead |
+| M16 | Nit | contract | Duplicate alert instruction doc test overlapped `test_docs.py` | fixed: removed duplicate test; unique phrase added to `tests/test_docs.py` |
+| M17 | Nit | contract | NWS User-Agent duplicated package-version fallback | fixed: reuses `mcp_weather.__version__`; config test updated |
+| M18 | Nit | contract, failure | Duplicated test response/content fakes across modules; new FakeContent ignored read size | fixed: FakeContent honors `read(n)` chunk slicing; cross-suite consolidation accepted as low-value test-only duplication |
+| M19 | Nit | failure | `_map_alert` validated unused non-string feature.id even when properties.id was present | fixed: feature.id is lenient fallback for source_id when not used for id; malformed when needed for id |
+| M20 | Nit | failure | No cancellation/overlap test for alerts path | accepted: request-scoped, task-local ContextVar, per-call session, no shared mutable state; service review verified |
+| M21 | Nit | contract | Alert instructions named alerts tool before phase 3 registers it | fixed: tool is registered in this phase and docs now name `get_weather_alerts` explicitly |
+| M22 | Nit | failure, scope | Padded classification sort branch untested after no-strip change | accepted: matches literal R6 formula; real NWS values are unpadded |
+
+## 2026-12-23 · impl-review · phase 03 · round 2 · passed
+Focused range: `b3d9b20..7fd4446` (whole phase `16e75d2..b3d9b20` as context).
+Reviewer: scope and composition ✅ (fresh context; round 1 Major closed)
+Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-03-phase03-round2-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| M23 | Minor | scope | Alerts-failure timezone precedence test hit the non-200 branch, not the exception branch | fixed: parametrized failure cases cover 500, timeout, malformed body, oversize with auto location timezone and points Chicago timezone |
+| M24 | Minor | scope | Sorting fixture could not distinguish Expected/Future urgency ranks within a severity bucket | fixed: added Moderate/Expected, Moderate/Future, Moderate/Unknown and asserted urgency order |
+| M25 | Nit | scope | Alert instructions not included in warnings/safety/briefing doc-terms assertions | fixed: added alert instruction terms to `tests/test_docs.py` |
+| M26 | Nit | scope | NWS UA fallback test only patches `__version__` | accepted: reuses package `__version__`; metadata fallback ownership stays in package init |
+| M27 | Nit | scope | Non-string feature.id beside valid properties.id treated as absent | accepted: low-risk edge; lenient fallback for source_id; malformed when id must come from feature.id |
+| M28 | Nit | scope | Padded classification ordering untested | accepted: no-strip literal behavior matches R6; real provider values unpadded |
+| M29 | Nit | scope | Three-request HTTP test uses NullStore | accepted: separate seeded-MemoryStore test pins cache bypass; HTTP test pins request accounting |
+

@@ -461,6 +461,8 @@ async def test_alert_sorting_known_unknown_case_and_ties(monkeypatch) -> None:
         alert_feature(properties_id="a", severity="Severe", urgency="Future"),
         alert_feature(properties_id="B", severity="Severe", urgency="future"),
         alert_feature(properties_id="moderate", severity="Moderate", urgency="Expected"),
+        alert_feature(properties_id="moderate-future", severity="Moderate", urgency="Future"),
+        alert_feature(properties_id="moderate-unknown", severity="Moderate", urgency="Unknown"),
         alert_feature(properties_id="unknown-sev", severity=None, urgency="Immediate"),
         alert_feature(properties_id="literal-unknown", severity="UNKNOWN", urgency="Past"),
         alert_feature(properties_id="empty-sev", severity="", urgency=None),
@@ -487,6 +489,8 @@ async def test_alert_sorting_known_unknown_case_and_ties(monkeypatch) -> None:
         "B",
         "z",
         "moderate",
+        "moderate-future",
+        "moderate-unknown",
         "dup",
         "dup",
         "unknown-sev",
@@ -494,7 +498,7 @@ async def test_alert_sorting_known_unknown_case_and_ties(monkeypatch) -> None:
         "empty-sev",
         "special",
     ]
-    assert [alert.event for alert in ordered[5:7]] == ["first", "second"]
+    assert [alert.event for alert in ordered[7:9]] == ["first", "second"]
 
 
 @pytest.mark.parametrize("http_status", [400, 404])
@@ -912,11 +916,22 @@ async def test_upstream_request_counts(
     assert len(session.calls) == expected_count
 
 
-async def test_alerts_failure_keeps_resolved_points_timezone(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "second_response",
+    [
+        FakeNWSResponse(status=500),
+        TimeoutError("SECRET_TIMEOUT"),
+        FakeNWSResponse(raw=b"{bad"),
+        FakeNWSResponse(content=OversizeContent(CAP_BYTES + 1)),
+    ],
+)
+async def test_alerts_failure_keeps_resolved_points_timezone(
+    monkeypatch, second_response: object
+) -> None:
     session = FakeNWSSession(
         [
             FakeNWSResponse(payload=points_feature(time_zone="America/Chicago")),
-            FakeNWSResponse(status=500),
+            second_response,
         ]
     )
     service = make_service(monkeypatch, geocode_result=make_location(timezone="auto"))

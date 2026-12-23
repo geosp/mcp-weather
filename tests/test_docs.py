@@ -137,6 +137,10 @@ def test_alert_instructions_document_status_coverage_and_limits() -> None:
         "5s connect",
         "fresh geocoding",
         "not cached",
+        "warnings",
+        "severe-weather",
+        "safety",
+        "briefing",
         'must not be used to claim "no alerts"',
     ]:
         assert term in text, term
