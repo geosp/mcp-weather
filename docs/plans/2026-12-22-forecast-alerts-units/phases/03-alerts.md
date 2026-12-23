@@ -31,12 +31,11 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   alert `id`<-`properties.id` else `feature.id`, `source_url`<-`web`, `source_id`<-`@id` else feature
   id (both preserved), exact NWS keys (`instruction`, `area_desc`, `message_type`,
   `sender_name`), preserving provider strings/times/unknown/nulls (R5-R8, D2, D4, D8). Verify: config env/default tests and alert model/schema tests.
-- [ ] 3.2 Implement separate `WeatherAlertsService` in `mcp_weather/weather_alerts_service.py` reusing geocoding and injected UTC clock: validate/geocode first (location/geocoding failures keep `tool_error` before NWS calls), then use one shared NWS request helper: both `/points/{latitude},{longitude}` and
+- [ ] 3.2 Implement separate `WeatherAlertsService` in `mcp_weather/weather_alerts_service.py` reusing geocoding with cache bypass (no geocoding cache read/write) and injected UTC clock: validate/geocode first (failures keep `tool_error` before NWS calls), then use one shared NWS request helper: both `/points/{latitude},{longitude}` and
   `/alerts/active?point=latitude,longitude` receive `User-Agent`, `Accept: application/geo+json`,
   per-request total/connect timeouts 10s/5s, one overall 15s deadline, and a 2 MiB response cap
   (oversized/malformed/transport/5xx/timeout/cap -> typed `unavailable`, `alerts: null`); only
-  valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type: application/problem+json`, exact `type`, matching `status`) -> `unsupported`; never cache alerts (tests
-  assert repeated provider calls and unchanged geocoding cache); map/preserve fields once without
+  valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type` media type `application/problem+json` ignoring parameters, exact `type`, matching `status`) -> `unsupported`; never cache alerts and bypass geocoding cache (tests assert repeated geocoding/NWS provider calls and unchanged cache); map/preserve fields once without
   raw geometry/duplicates; sort deterministically by severity/urgency ranks then `id`/provider
   index (known values matched case-insensitively; missing/null/empty/"unknown" variants rank Unknown; other strings after known casefold; output originals); future
   onsets retained; legacy timezone "auto" uses `/points` `timeZone`; add retrieved_at/coverage/request ID, correlated sanitized logs (caplog records/extra), all typed alert results carry request_id (error envelopes omit); two-call different IDs; record ADR-0002 departure/qualification in `docs/decision-log.md`
@@ -50,8 +49,7 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   location/geocoding `tool_error` behavior, isolate alert outages from forecasts, expose typed
   status/null alerts with `request_id` on all typed alert results including unavailable/unsupported and error envelopes unchanged;
   update exact tool-list assertions (`tests/test_contract.py`, `tests/test_server.py`) to four
-  tools (R5-R8, D2, D5, D7). Verify: eager test lists exactly four; dynamic searches/calls all four
-  via `call_tool`; schema/status tests; invalid-location and both geocoding-error `tool_error`
+  tools (R5-R8, D2, D5, D7). Verify: eager test lists exactly four; dynamic exposes `get_instructions`, searches/calls all four via `call_tool`; schema/status tests; invalid-location and both geocoding-error `tool_error`
   cases on alerts; alert `unavailable` while hourly still succeeds; request IDs; error envelope no
   `request_id`.
 - [ ] 3.4 Add `features/weather_alerts/instructions.md` and add only that new path to `tests/test_docs.py`

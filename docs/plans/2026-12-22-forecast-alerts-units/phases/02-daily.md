@@ -28,7 +28,7 @@ provenance, correlation, and instructions.
 - [ ] 2.2 Add daily retrieval using the shared `_fetch_weather` fetch/validation helper from phase 1
   in `mcp_weather/weather_service.py` (one helper handles network mapping, malformed 200 decode, unit metadata, sanitized correlation
   logs): Open-Meteo `daily` variables, `forecast_days=days`, resolved/injected UTC clock, resolved
-  timezone (legacy "auto" from provider response; missing/unparseable -> malformed), timeformat
+  timezone (legacy "auto" from provider response; missing/unparseable -> malformed) and provider-intended `date` label from request-time offset, timeformat
   unixtime, request-time `utc_offset_seconds` for provider date labels, `zoneinfo` sunrise/sunset,
   nulls/short/malformed handling, metadata mismatch (`internal_error`), retrieved-at/provenance/
   request ID (R2, R3, D1, D3, D4, D6, D7). Verify: provider tests cover 1-16 days, units/auto,

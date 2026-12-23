@@ -187,29 +187,29 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-05
 
 | ID | Sev | Lens | Finding | Resolution |
 | --- | --- | --- | --- | --- |
-| J1 | Blocker | fresh, codebase, zoom | Terms list corrupted by bare `---` and orphaned `provider: "NWS"`/coverage fragment; Provenance term missing/unparaphraseable | open |
-| J2 | Major | fresh, codebase | R3 promises local calendar `date` while D1 labels daily records with request-time fixed offset; DST-spanning window can shift labels; need explicit provider-intended-date contract/acceptance and DST test | open |
-| J3 | Major | fresh, codebase | D4 "authoritative" inventory omits base fields, response list field, exact DailyForecast/WeatherAlert names/types, coverage optionality, WindData.gust_speed and some new current/hourly fields | open |
-| J4 | Major | fresh, codebase | Hourly request model unnamed/ambiguous; adding hours/units to WeatherRequest would change legacy ForecastRequest despite task requiring legacy unchanged | open |
-| J5 | Major | fresh, codebase, zoom | Invalid cached IANA timezone behavior stated as either fallback to "auto" or fail validation; two incompatible outcomes, no deterministic test | open |
-| J6 | Major | fresh, codebase | Alert geocoding cache semantics contradictory: D2/phase 3 reuse cached geocoding while R5 says alerts never use geocoding TTL and repeated calls leave cache unchanged | open |
-| J7 | Major | zoom | Fractional-offset DST exact count unattainable with forecast_hours=hours+1: IANA local-hour boundary vs provider fixed-offset epochs (Lord_Howe yields :30 UTC epochs and fewer than hours entries/first not local hour); needs bounded request/selection contract and realistic tests | open |
-| J8 | Major | codebase | Output-size fixture comparison doesn't cover geocoding endpoint; both versions geocode first, so live geocoding/network dependency remains | open |
-| J9 | Major | codebase | All four internal Links use `../../docs/...` producing nonexistent docs/docs paths and breaking link CI | open |
-| J10 | Minor | fresh | Summary omits typed alert failure results carrying request_id/error-envelope omission, daily days=7 default, 2 MiB is NWS cap, output-size/discovery/ADR/budget scope, weather_code new not existing, catalog names three tools | open |
-| J11 | Minor | fresh | Unexplained project terms/details: ContentTypeError library/type, service_description location/contract, failure/scope lenses process, uv lock rationale, daily DST limitation wording, WMO label table source, <=4x rationale/recording, coverage labels | open |
-| J12 | Minor | fresh | Manual live check "where available" conditional/undefined; delivery omits close-time ADR review/superseding-ADR decision; deployment docs don't require WEATHER_NWS_* settings; Problem Details media-type parameters; v0.4.0 tag/commit/checkout procedure unstated | open |
-| J13 | Minor | codebase | `/points` 200 minimum valid shape undefined (properties object? optional cwa/forecastZone/county? invalid timeZone still supported?) | open |
-| J14 | Minor | codebase | Stale notes D9 reference `tests/test_provider_errors.py:318-346` (file ends ~260) | open |
-| J15 | Minor | codebase | No tzdata dependency/runtime assertion for ZoneInfo in environments without system tzdata | open |
-| J16 | Minor | codebase | Malformed-core definitions/test list omit top-level response object and hourly object wrong-type fixtures | open |
-| J17 | Minor | codebase | Unit-metadata mismatch rules omit %, °, dimensionless UV metadata validation or explicit unvalidated declaration | open |
-| J18 | Minor | codebase | Dynamic mode test doesn't assert `get_instructions` listed/callable | open |
-| J19 | Minor | codebase | Decision-log qualification says "existing project row" singular; two prior provider rows conflict | open |
-| J20 | Minor | fresh, zoom | `/points` 200 malformed coverage semantics and minimum shape undefined | open |
-| J21 | Minor | fresh | R9 docs/compose/Kubernetes updates don't require WEATHER_NWS_* settings/defaults in deployment manifests/config examples | open |
-| J22 | Minor | fresh | Readability: R6 sort key, R10 output-size sentence, R1 final bullet, D4 paragraph, D1 prose, repeated alert semantics | open |
-| J23 | Nit | fresh | "the old `{}` empty-forecast test becomes malformed" ambiguous; specify new expected error | open |
-| J24 | Nit | fresh | Summary slash-compressed nullable fields grouping unclear | open |
-| J25 | Nit | fresh | Terms "stale patterns" too compressed to show required test patterns | open |
-| J26 | Minor | fresh | R10 output-size acceptance/exception recording mechanism undefined; manual live evidence conditional | open |
+| J1 | Blocker | fresh, codebase, zoom | Terms list corrupted by bare `---` and orphaned `provider: "NWS"`/coverage fragment; Provenance term missing/unparaphraseable | fixed: Terms Provenance bullet restored, stray separator removed |
+| J2 | Major | fresh, codebase | R3 promises local calendar `date` while D1 labels daily records with request-time fixed offset; DST-spanning window can shift labels; need explicit provider-intended-date contract/acceptance and DST test | fixed: R3/D1/notes daily provider-intended date contract + DST fixture/limitation |
+| J3 | Major | fresh, codebase | D4 "authoritative" inventory omits base fields, response list field, exact DailyForecast/WeatherAlert names/types, coverage optionality, WindData.gust_speed and some new current/hourly fields | fixed: D4 complete authoritative inventory incl base/list/record/coverage fields |
+| J4 | Major | fresh, codebase | Hourly request model unnamed/ambiguous; adding hours/units to WeatherRequest would change legacy ForecastRequest despite task requiring legacy unchanged | fixed: D4 HourlyWeatherRequest(LocationRequest), legacy ForecastRequest unchanged; phase 1 task 1.4 |
+| J5 | Major | fresh, codebase, zoom | Invalid cached IANA timezone behavior stated as either fallback to "auto" or fail validation; two incompatible outcomes, no deterministic test | fixed: Terms/D3/Assumptions/notes/phases invalid IANA normalized to auto |
+| J6 | Major | fresh, codebase | Alert geocoding cache semantics contradictory: D2/phase 3 reuse cached geocoding while R5 says alerts never use geocoding TTL and repeated calls leave cache unchanged | fixed: R5/D2/notes/phases alert fresh geocoding cache bypass (no cache read/write) |
+| J7 | Major | zoom | Fractional-offset DST exact count unattainable with forecast_hours=hours+1: IANA local-hour boundary vs provider fixed-offset epochs (Lord_Howe yields :30 UTC epochs and fewer than hours entries/first not local hour); needs bounded request/selection contract and realistic tests | fixed: D1/notes/phases forecast_hours=hours+2 buffer, US DST exact counts, fractional-provider limitation, no exotic promise |
+| J8 | Major | codebase | Output-size fixture comparison doesn't cover geocoding endpoint; both versions geocode first, so live geocoding/network dependency remains | fixed: R10/notes D9/phase 4 task 4.3 fixture server includes /v1/search geocoding or preseed |
+| J9 | Major | codebase | All four internal Links use `../../docs/...` producing nonexistent docs/docs paths and breaking link CI | fixed: Links relative paths ../../reviews, ../../decision-log, ../../adrs |
+| J10 | Minor | fresh | Summary omits typed alert failure results carrying request_id/error-envelope omission, daily days=7 default, 2 MiB is NWS cap, output-size/discovery/ADR/budget scope, weather_code new not existing, catalog names three tools | fixed: Summary typed alert request_id/error-envelope note, 7-day default, NWS cap, new weather_code |
+| J11 | Minor | fresh | Unexplained project terms/details: ContentTypeError library/type, service_description location/contract, failure/scope lenses process, uv lock rationale, daily DST limitation wording, WMO label table source, <=4x rationale/recording, coverage labels | fixed/accepted: ContentTypeError/service_description/WEATHER_NWS terms added; remaining rationale accepted as practical scope |
+| J12 | Minor | fresh | Manual live check "where available" conditional/undefined; delivery omits close-time ADR review/superseding-ADR decision; deployment docs don't require WEATHER_NWS_* settings; Problem Details media-type parameters; v0.4.0 tag/commit/checkout procedure unstated | fixed: manual statuses, close ADR review task, deployment env examples, media-type params, tag v0.4.0 |
+| J13 | Minor | codebase | `/points` 200 minimum valid shape undefined (properties object? optional cwa/forecastZone/county? invalid timeZone still supported?) | fixed: Terms/D2/R7/notes /points 200 Feature/properties shape and optional metadata semantics |
+| J14 | Minor | codebase | Stale notes D9 reference `tests/test_provider_errors.py:318-346` (file ends ~260) | fixed: notes D9 test_provider_errors reference corrected |
+| J15 | Minor | codebase | No tzdata dependency/runtime assertion for ZoneInfo in environments without system tzdata | fixed: phase 4 task 4.2/notes tzdata dependency/CI check |
+| J16 | Minor | codebase | Malformed-core definitions/test list omit top-level response object and hourly object wrong-type fixtures | fixed: R1/D1/phase 1 malformed top-level/hourly/core fixtures |
+| J17 | Minor | codebase | Unit-metadata mismatch rules omit %, °, dimensionless UV metadata validation or explicit unvalidated declaration | fixed: plan D6/notes D3 %/°/UV metadata validation when present |
+| J18 | Minor | codebase | Dynamic mode test doesn't assert `get_instructions` listed/callable | fixed: phase 3 task 3.3 dynamic get_instructions assertion |
+| J19 | Minor | codebase | Decision-log qualification says "existing project row" singular; two prior provider rows conflict | fixed: D7/notes/phases qualify both earlier provider rows |
+| J20 | Minor | fresh, zoom | `/points` 200 malformed coverage semantics and minimum shape undefined | fixed: Terms/D2/R7 /points 200 malformed coverage semantics |
+| J21 | Minor | fresh | R9 docs/compose/Kubernetes updates don't require WEATHER_NWS_* settings/defaults in deployment manifests/config examples | fixed: phase 4 task 4.1 WEATHER_NWS_* deployment manifests/examples |
+| J22 | Minor | fresh | Readability: R6 sort key, R10 output-size sentence, R1 final bullet, D4 paragraph, D1 prose, repeated alert semantics | accepted: readability trimmed where practical; remaining long normative paragraphs accepted for implementation precision |
+| J23 | Nit | fresh | "the old `{}` empty-forecast test becomes malformed" ambiguous; specify new expected error | fixed: R1 malformed test expectation wording |
+| J24 | Nit | fresh | Summary slash-compressed nullable fields grouping unclear | fixed: Summary nullable/new field wording |
+| J25 | Nit | fresh | Terms "stale patterns" too compressed to show required test patterns | fixed: R9 stale patterns list module READMEs/compose/version/launch paths |
+| J26 | Minor | fresh | R10 output-size acceptance/exception recording mechanism undefined; manual live evidence conditional | fixed: R10 budget acceptance/owner exception and manual status recording |

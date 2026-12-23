@@ -26,13 +26,13 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   ContextVar/helper (D1, D3, D5). Add optional validated `country_code` on `LocationData` via
   `LocationInfo`, copy provider mapping, legacy cache compatibility, and legacy timezone "auto"
   resolution helper (Open-Meteo response `timezone` / NWS `/points` `timeZone`); validate cached
-  IANA timezone (`LocationInfo` accepts valid IANA or "auto", invalid falls back/fails) and test
+  IANA timezone (`LocationInfo` accepts valid IANA or "auto"; invalid IANA normalizes to "auto") and test
   malformed/invalid-IANA cache and `to_dict`/`from_dict` round-trips (D3, D4). Verify: unit mapping (metric/imperial/auto/legacy
   US/non-US/unknown), cache/validation/timezone tests, timestamp formatting, direct-call correlation.
 - [ ] 1.2 Extend current/hourly/response models additively: `weather_code`, `is_day`, current/
   hourly `uv_index`, cloud cover, feels-like/humidity, wind direction/gusts, rain/showers/snowfall/
   snow-depth, `unit_system`, pinned `requested_hours`, `retrieved_at`, `current_age_seconds` formula
-  fixed provenance strings (`current_source`, `forecast_source`), and `request_id`; make missing
+  fixed provenance strings (`current_source`, `forecast_source`), and `request_id`; new `HourlyWeatherRequest(LocationRequest)` owns `hours` 1-48 default 12/`units` while legacy `ForecastRequest` remains unchanged/deprecated; make missing
   `weather`/`weather_code`/direction/current `time` nullable per D4/D6, keeping existing names.
   Keep compatibility re-exports canonical. Verify: model/schema/export tests, nullable missing and
   wrong-type time cases; authoritative field inventory matches notes.md#d4; keep legacy `ForecastRequest` unchanged/deprecated (1-7 days) for import
@@ -40,10 +40,8 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
 - [ ] 1.3 Update `WeatherService`/shared fetch helper (parameterized `_fetch_weather` in
   `mcp_weather/weather_service.py` for hourly now and daily in phase 2): request documented current/hourly variables with `forecast_hours=hours+1`, `timeformat=unixtime`,
   resolved timezone, validated unit options; compute absolute local-hour boundary at/after injected
-  now using corrected local-hour search (convert now to zone, floor local time, add 1 hour if
-  elapsed, then advance minute-by-minute until local minute/second/microsecond zero; handles
-  fractional DST like Australia/Lord_Howe), validate response IANA timezone generally (legacy
-  "auto" requests timezone=auto), request default `hours=12`, filter epochs, serialize with
+  now using corrected local-hour search (convert now to zone, floor local time, add 1 hour if elapsed, then advance minute-by-minute until local minute/second/microsecond zero), validate response IANA timezone generally (legacy
+  "auto" requests timezone=auto), request `forecast_hours=hours+2` bounded buffer (max 50), default `hours=12`, filter epochs >= boundary, serialize with
   `zoneinfo`; decode JSON outside network exception mapping (`ContentTypeError`) in WeatherService
   and GeocodingService;
   missing/non-object `current` or missing/non-list `hourly.time` -> `internal_error`; shorter value
@@ -51,15 +49,13 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   expectation; unit metadata validation/mismatch test; current age null for missing/future; remove raw
   upstream-body and `{e}` exception interpolation logs; use correlated fixed-message logging in
   WeatherService/GeocodingService; preserve fixed provider `ToolError`/`from None` mapping (R1, R4, D1, D3-D7).
-  Verify: provider tests cover 10:30/10:00/23:30/fractional, DST fold/skip exact counts including
-  Australia/Lord_Howe fractional DST, short/empty hourly time lists, malformed core, 200
+  Verify: provider tests cover 10:30/10:00/23:30/fractional, US DST fold/skip exact counts and fractional-offset normal conversion (document fixed-offset provider limitation; no exotic fractional-DST exact-hour promise), short/empty hourly time lists, malformed core, 200
   ContentTypeError in forecast/geocoding, unit mismatch, current-age formula equal/missing/future/
   fractional, legacy timezone auto, enriched fields, offsets, caplog record/extra sentinel-body and
   sentinel-exception checks, plus updates to existing exact field-set/`_fetch_weather`/`_build_*`
   tests.
 - [ ] 1.4 Add `hours: Annotated[int, Field(ge=1, le=48)] = 12` and
-  `units: Literal["metric", "imperial", "auto"] = "metric"` to `get_hourly_weather`, mirror in its
-  request model inheriting shared `LocationRequest`, register correlation middleware via
+  `units: Literal["metric", "imperial", "auto"] = "metric"` to `get_hourly_weather`, mirror in new `HourlyWeatherRequest(LocationRequest)` (legacy `ForecastRequest` unchanged), register correlation middleware via
   `WeatherMCPServer.create_middleware()` with outer scope/inner reuse/fallback, add `request_id` to
   geocoding success response, edit `mcp_weather/features/geocoding/instructions.md` for request_id,
   update existing hourly/geocoding tool-handler logs to correlated fixed-message helpers, and keep location validation/provider errors compatible (R1, D4, D5, D7). Verify:

@@ -39,23 +39,22 @@ Live probes on 2026-12-22 against `https://api.open-meteo.com/v1/forecast`:
   relabel past-period aggregates as future-period measurements. Document this in instructions.
 
 Implementation mechanics: an injected UTC clock (`Callable[[], datetime]`) supplies `now`; default
-`hours=12`; `requested_hours` is the requested integer count (list length may be lower). Boundary
-algorithm: `local = now_utc.astimezone(tz)`, `offset = local.utcoffset()`, `floor_local =
-floor((now_utc.timestamp() + offset.total_seconds()) / 3600) * 3600`, `candidate =
-datetime.fromtimestamp(floor_local - offset.total_seconds(), UTC)`; if `candidate < now_utc`, add
-3600 seconds; then while `candidate.astimezone(tz)` has nonzero minute/second/microsecond, advance
-1 minute until local wall clock is exactly on the hour. `candidate >= now_utc` is the smallest
-absolute local-hour instant at/after now, handling fractional-offset DST transitions (e.g.
-Australia/Lord_Howe), skipped hours, and folds; request `forecast_hours=hours+1`, filter provider
-epochs >= boundary, keep exact requested count. Required core structures: object response, object
-`current`, object `hourly` with `time` list of numeric epochs; missing/non-list/wrong-type core ->
-`internal_error`; shorter value arrays -> null; valid short/empty `hourly.time` -> fewer/zero
-entries without fabricating. Daily core (`daily` object, `daily.time` numeric list) has the same
-malformed-vs-short split; the old `{}` empty-forecast test becomes malformed. Forecast/daily
-request `timezone=auto` when cached location timezone is missing/"auto", validate Open-Meteo
-response IANA timezone before boundary/serialization, and treat missing/unparseable response
-timezone as `internal_error`. Alert response `timezone` resolves in order valid `/points`
-`properties.timeZone`, valid location IANA timezone, else null; null never blocks `unsupported`.
+`hours=12`; `requested_hours` is the requested integer count (list length may be lower). Request `forecast_hours=hours+2` (bounded buffer, max 50), `timeformat=unixtime`, and
+`timezone=<location IANA>` or `auto` when cached timezone missing/"auto"; validate Open-Meteo response
+IANA timezone before computing boundary. Boundary: `local = now_utc.astimezone(tz)`; `offset =
+local.utcoffset()`; `floor_local = floor((now_utc.timestamp() + offset.total_seconds()) / 3600) * 3600`;
+`candidate = datetime.fromtimestamp(floor_local - offset.total_seconds(), UTC)`; if `candidate <
+now_utc`, add 3600s; advance minute-by-minute while `candidate.astimezone(tz)` has nonzero minute/
+second/microsecond. Filter provider epochs `>= candidate`, take first `hours` epochs, serialize with
+`zoneinfo`; no fabricated local-hour timestamp when fixed-offset provider epochs do not align with a
+fractional-offset DST boundary (document provider limitation). Whole-hour US DST spring/fall exact
+counts tested; fractional-offset normal conversion tested; no fractional-DST exact-hour promise.
+Core: object response, object `current`, object `hourly` with numeric `time` list; missing/wrong-type
+core -> `internal_error`; shorter value arrays -> null; valid short/empty `hourly.time` -> fewer/zero
+entries. Daily core (`daily` object, `daily.time` numeric list) same split. Daily `date` uses provider
+request-time `utc_offset_seconds` as provider-intended label (not `zoneinfo` re-derivation); sunrise/
+sunset use IANA; DST daily-window limitation documented/tested. The old `{}` empty-forecast test now
+expects malformed-provider failure.
 
 ## D2 · NWS alerts evidence and availability mechanics
 
@@ -77,7 +76,9 @@ Live probes on 2026-12-22 against `https://api.weather.gov` with
 - The NWS API documents `User-Agent` as required/expected to identify the application; the
   configured default is `mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)` with
   `WEATHER_NWS_USER_AGENT` override. `Accept: application/geo+json` produced the GeoJSON response.
-- Precedence: invalid location/geocoding failure returns existing `ToolError` before any NWS call.
+- Precedence: invalid location/geocoding failure returns existing `ToolError` before any NWS call;
+  alerts use geocoding with cache bypass (`use_cache=False` or fresh lookup) so geocoding cache is
+  neither read nor written and repeated alert calls hit providers fresh.
   For successful geocoding, `/points` 200 valid Feature -> coverage supported; `/points` 400/404
   only with valid NWS Problem Details (`InvalidPoint`/unsupported point) -> `unsupported`; any
   other 400/404 (gateway/proxy/wrong URL/malformed body) or transport/timeout/5xx/malformed ->
@@ -163,6 +164,8 @@ response timezone -> `internal_error`.
   carry it; kit error envelopes/logs omit it. `is_day` bool|null from provider 0/1. Legacy
   `ForecastRequest` remains deprecated 1-7; `DailyWeatherRequest` 1-16.
 
+`HourlyWeatherRequest(LocationRequest)` owns hourly `hours`/`units`; legacy `ForecastRequest` unchanged (1-7).
+
 ## D5 · Correlation mechanics
 
 Kit has no correlation helper/formatter; FastMCP exposes client-controlled request_id. Add a
@@ -211,8 +214,8 @@ malformed-provider (`internal_error`), never relabeled.
   validation/geocoding failures stay `tool_error`; unexpected bugs -> `internal_error`.
 - All typed alert results (`success`/`unavailable`/`unsupported`) carry `request_id`; kit error
   envelopes omit it. ADR-0002 departure recorded in `docs/decision-log.md` during phase 3 as a new
-  row qualifying/superseding the earlier project row; close ADR review decides superseding ADR while
-  ADR-0002 remains for other providers.
+  row qualifying/superseding both earlier provider rows; close ADR review records superseding ADR
+  decision while ADR-0002 remains for other providers.
 
 ## D8 · NWS configuration, release, and delivery
 
@@ -231,21 +234,22 @@ document NWS egress/load, and leave owner merge/tag/publication. Delivery is a P
 
 ## D9 · Verification and output-size comparison plan
 
-Deterministic offline tests use frozen injected clocks, fixture payloads for Open-Meteo and NWS
+Deterministic offline tests use frozen injected clocks (ensure `tzdata` runtime dependency/CI check if system tzdata absent), fixture payloads for Open-Meteo and NWS
 including polygon/non-polygon, multi-alert, future-onset, oversized (>2 MiB), fake aiohttp
 sessions for provider failure paths including malformed 200 `ContentTypeError` in forecast/geocoding,
 `caplog.records`/extra sentinel-body and sentinel-exception checks, no-cache call counts, exact
 field-set updates (`tests/test_contract.py:110-118,230`, `tests/test_weather_service.py`,
-`tests/test_provider_errors.py:318-346`), and outbound guard additions for
+`tests/test_provider_errors.py` (all provider-error fixtures)), and outbound guard additions for
 `mcp_weather.weather_alerts_service` and `mcp_weather.features.weather_alerts.tool`.
 The manual check in `docs/demos/2026-12-22-forecast-alerts-units/README.md` records Result, Machine,
 Versions, Who ran it, Commands, and Observations for rolling hourly/daily, units/auto, variables,
 timezone/offset/provenance/request ID, and NWS supported/unsupported/empty lookups; live provider
 data is not deterministic test input. Output-size comparison uses one local frozen Open-Meteo
-fixture dataset served by a local fixture server that transforms response shape by request
-parameters (v0.4.0 `forecast_days=1` ISO strings vs new `forecast_hours`/`timeformat=unixtime`),
+fixture dataset served by a local fixture server (including `/v1/search` geocoding fixture or
+pre-seeded cache) that transforms response shape by request parameters (v0.4.0 tag
+`v0.4.0` `forecast_days=1` ISO strings vs new `forecast_hours`/`timeformat=unixtime`),
 pins the new service injected clock to the fixture timestamp, records commands, and asserts both
-outputs contain 12 hourly entries; serialize `structuredContent` with
+outputs contain 12 hourly entries and geocoding never hits the network; serialize `structuredContent` with
 `json.dumps(structuredContent, separators=(",", ":"), ensure_ascii=False).encode("utf-8")` for
 hourly `hours=12` (acceptance: bytes <=4x v0.4.0; >4x fails unless owner-approved trimming/
 justification recorded) plus fixture-backed mapped multi-alert payload and oversize behavior; no
