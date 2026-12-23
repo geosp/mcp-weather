@@ -35,7 +35,7 @@ PR linked to issue #7 is prepared.
   `nws_user_agent` derives from package version via existing `importlib.metadata.version`/
   `PackageNotFoundError` fallback (matching `mcp_weather.__version__`/metadata). Verify:
   `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`, version/UA tests pass.
-- [ ] 4.3 Run documented AGENTS checks from clean checkout and record in
+- [x] 4.3 Run documented AGENTS checks from clean checkout and record in
   `docs/demos/2026-12-22-forecast-alerts-units/README.md`: Result, Machine, Versions, Who ran it,
   Commands, Observations (rolling hourly/daily, units/auto, variables, timezone/offset/provenance/
   request ID, and observed status `success` incl. empty/`unsupported`/`unavailable` for each
