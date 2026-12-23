@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: Daily forecasts
-status: impl-reviewed
+status: done
 branch: feat/7-daily-forecasts
 base: 45386b0ae0f75f4f833788d7dc37275dda3724e9
 delivers: [R2, R3]
