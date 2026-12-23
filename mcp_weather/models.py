@@ -17,6 +17,12 @@ from mcp_weather.features.hourly_weather.models import (
     WeatherRequest,
     WeatherResponse,
 )
+from mcp_weather.features.weather_alerts.models import (
+    AlertCoverage,
+    WeatherAlert,
+    WeatherAlertsRequest,
+    WeatherAlertsResponse,
+)
 from mcp_weather.location_data import LocationData
 from mcp_weather.shared.models import (
     Coordinates,
@@ -29,6 +35,7 @@ from mcp_weather.shared.models import (
 )
 
 __all__ = [
+    "AlertCoverage",
     "Coordinates",
     "CurrentConditions",
     "DailyForecast",
@@ -42,6 +49,9 @@ __all__ = [
     "Measurement",
     "UnitChoice",
     "UnitSystem",
+    "WeatherAlert",
+    "WeatherAlertsRequest",
+    "WeatherAlertsResponse",
     "WeatherRequest",
     "WeatherResponse",
     "WindData",

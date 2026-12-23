@@ -68,3 +68,8 @@ Notes:
     - Missing measurements are null, never zero/clear-sky defaults.
     - Geocoding results are cached; weather data is fetched fresh.
     - No alert data is included. Forecast responses must not be used to claim "no alerts".
+      Consult get_weather_alerts for warnings, watches, advisories, severe-weather or safety
+      questions, and weather briefings that make alert claims. get_weather_alerts reports
+      status success (alerts list, possibly empty), unavailable (alerts could not be checked),
+      or unsupported (no NWS support); only a verified success with an empty list supports
+      saying no active alerts were reported.

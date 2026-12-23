@@ -12,6 +12,7 @@ LAUNCH_DOCS = [
     "examples/kubernetes/manifests/mcp-dynamic/README.md",
     "mcp_weather/features/hourly_weather/instructions.md",
     "mcp_weather/features/daily_weather/instructions.md",
+    "mcp_weather/features/weather_alerts/instructions.md",
     "mcp_weather/features/geocoding/instructions.md",
 ]
 
@@ -107,3 +108,76 @@ def test_daily_instructions_document_horizon_units_and_limitations() -> None:
         'must not be used to claim "no alerts"',
     ]:
         assert term in text, term
+
+
+def test_alert_instructions_document_status_coverage_and_limits() -> None:
+    text = " ".join(
+        (ROOT / "mcp_weather/features/weather_alerts/instructions.md").read_text().split()
+    )
+    for term in [
+        "get_weather_alerts",
+        "status",
+        "success",
+        "unavailable",
+        "unsupported",
+        "coverage",
+        "fixed scope",
+        "not exhaustive of all official products",
+        "no active alerts",
+        "issuing authority",
+        "alerts is null",
+        "ends",
+        "expires",
+        "onset",
+        "null",
+        "request_id",
+        "2 MiB",
+        "15s",
+        "10s total",
+        "5s connect",
+        "fresh geocoding",
+        "not cached",
+    ]:
+        assert term in text, term
+
+
+def test_alert_guidance_in_forecast_and_server_instructions() -> None:
+    from mcp_weather.config import AppConfig
+    from mcp_weather.server import WeatherMCPServer, WeatherMCPService
+
+    config = AppConfig()
+    server = WeatherMCPServer(config.server, WeatherMCPService(config))
+    for label, text in [
+        ("hourly", (ROOT / "mcp_weather/features/hourly_weather/instructions.md").read_text()),
+        ("daily", (ROOT / "mcp_weather/features/daily_weather/instructions.md").read_text()),
+        ("server", server.instructions),
+    ]:
+        assert "get_weather_alerts" in text, label
+        assert "unavailable" in text, label
+        assert "unsupported" in text, label
+        assert "no alerts" in text, label
+    assert "success" in server.instructions
+    assert "no active alerts" in server.instructions
+    description = server.service_description
+    assert "get_weather_alerts" in description
+    assert "warnings" in description or "safety" in description
+
+
+def test_module_readmes_and_compose_reference_all_features() -> None:
+    for relative in [
+        "mcp_weather/README.md",
+        "mcp_weather/features/README.md",
+    ]:
+        text = (ROOT / relative).read_text()
+        for feature in ["hourly_weather", "daily_weather", "weather_alerts", "geocoding"]:
+            assert feature in text, (relative, feature)
+    shared = (ROOT / "mcp_weather/shared/README.md").read_text()
+    for component in ["time_utils", "units", "correlation", "http_utils"]:
+        assert component in shared, component
+    compose = (ROOT / "compose.yaml").read_text()
+    for variable in [
+        "WEATHER_NWS_ALERTS_URL",
+        "WEATHER_NWS_POINTS_URL",
+        "WEATHER_NWS_USER_AGENT",
+    ]:
+        assert variable in compose, variable

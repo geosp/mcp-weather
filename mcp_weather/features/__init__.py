@@ -5,6 +5,6 @@ This package organizes features into self-contained modules.
 Each feature has its own models, routes, and tool implementations.
 """
 
-from . import daily_weather, geocoding, hourly_weather
+from . import daily_weather, geocoding, hourly_weather, weather_alerts
 
-__all__ = ["hourly_weather", "daily_weather", "geocoding"]
+__all__ = ["hourly_weather", "daily_weather", "weather_alerts", "geocoding"]

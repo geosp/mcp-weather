@@ -20,7 +20,7 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
 
 ## Tasks
 
-- [ ] 3.1 Add NWS config (`nws_alerts_url`/`WEATHER_NWS_ALERTS_URL` default
+- [x] 3.1 Add NWS config (`nws_alerts_url`/`WEATHER_NWS_ALERTS_URL` default
   `https://api.weather.gov/alerts/active`, `nws_points_url`/`WEATHER_NWS_POINTS_URL` default
   `https://api.weather.gov/points`, `nws_user_agent`/`WEATHER_NWS_USER_AGENT` default derived from
   package version `mcp-weather/{version} (https://github.com/geosp/mcp-weather)`) and alert models
@@ -31,7 +31,7 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   alert `id`<-`properties.id` else `feature.id`, `source_url`<-`web`, `source_id`<-`@id` else feature
   id (both preserved), exact NWS keys (`instruction`, `area_desc`, `message_type`,
   `sender_name`), preserving provider strings/times/unknown/nulls (R5-R8, D2, D4, D8). Verify: config env/default tests and alert model/schema tests.
-- [ ] 3.2 Implement separate `WeatherAlertsService` in `mcp_weather/weather_alerts_service.py` reusing geocoding with cache bypass (no geocoding cache read/write) and injected UTC clock: validate/geocode first (failures keep `tool_error` before NWS calls), then use one shared NWS request helper: both `/points/{latitude},{longitude}` and
+- [x] 3.2 Implement separate `WeatherAlertsService` in `mcp_weather/weather_alerts_service.py` reusing geocoding with cache bypass (no geocoding cache read/write) and injected UTC clock: validate/geocode first (failures keep `tool_error` before NWS calls), then use one shared NWS request helper: both `/points/{latitude},{longitude}` and
   `/alerts/active?point=latitude,longitude` receive `User-Agent`, `Accept: application/geo+json`,
   per-request total/connect timeouts 10s/5s, one overall 15s deadline, and a 2 MiB response cap
   (oversized/malformed/transport/5xx/timeout/cap -> typed `unavailable`, `alerts: null`); only
@@ -44,14 +44,14 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   overall deadline, valid InvalidPoint vs gateway/malformed 400/404, oversized response, multi-alert
   long payload, unsupported/unavailable with nullable timezone, malformed FeatureCollection, sorting ties, no-cache call
   count/cache unchanged, log sentinel/extra checks, request IDs, safe sentinel-exception logging, and x and `mcp_weather.features.weather_alerts.tool`.
-- [ ] 3.3 Register `get_weather_alerts` tool/service with shared geocoding service; preserve
+- [x] 3.3 Register `get_weather_alerts` tool/service with shared geocoding service; preserve
   location/geocoding `tool_error` behavior, isolate alert outages from forecasts, expose typed
   status/null alerts with `request_id` on all typed alert results including unavailable/unsupported and error envelopes unchanged;
   update exact tool-list assertions (`tests/test_contract.py`, `tests/test_server.py`) to four
   tools (R5-R8, D2, D5, D7). Verify: eager test lists exactly four; dynamic exposes `get_instructions`, searches/calls all four via `call_tool`; schema/status tests; invalid-location and both geocoding-error `tool_error`
   cases on alerts; alert `unavailable` while hourly still succeeds; request IDs; error envelope no
   `request_id`.
-- [ ] 3.4 Add `features/weather_alerts/instructions.md` and add only that new path to `tests/test_docs.py`
+- [x] 3.4 Add `features/weather_alerts/instructions.md` and add only that new path to `tests/test_docs.py`
   `LAUNCH_DOCS` (daily path already added in phase 2); update hourly/daily instructions, server
   `instructions`, and `WeatherMCPServer.service_description` (dynamic bootstrap)
   so agents consult `get_weather_alerts` for warnings/severe-weather/safety/briefings making alert

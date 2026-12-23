@@ -2,19 +2,20 @@
 
 This directory contains shared components used across multiple features in the MCP Weather service.
 
-## models.py
+## Components
 
-Contains shared data models used in multiple features:
-- `Measurement` - a value with its unit
-- `WindData` - wind speed and direction
-- `Coordinates` - latitude and longitude
+- `models.py` - Shared data models: `Measurement`, `WindData`, `Coordinates`, `LocationRequest`, `WindDirection`, unit choices
+- `time_utils.py` - UTC clock, IANA timezone parsing, RFC 3339/offset-aware formatting, provider date labels
+- `units.py` - metric/imperial/auto unit profiles and provider unit metadata validation
+- `correlation.py` - per-call request ID context and correlation middleware/log helper
+- `http_utils.py` - bounded 2 MiB provider JSON reader with malformed-payload errors
 
-Errors are not modeled here: tools raise FastMCP `ToolError`s instead.
+Provider-facing tools raise FastMCP `ToolError`s for expected provider/location failures; alerts
+use typed `unavailable`/`unsupported` results so outages are not confused with no active alerts.
 
 ## Future Components
 
 Future shared components might include:
-- `utils.py` - Shared utility functions
 - `validation.py` - Shared validation logic
 - `config.py` - Common configuration models
 

@@ -66,7 +66,7 @@ def test_http_startup_accepts_mcp_auth_enabled_false_env(monkeypatch) -> None:
     assert server.http_endpoint_url().endswith("/mcp")
 
 
-def test_eager_server_lists_three_weather_tools() -> None:
+def test_eager_server_lists_four_weather_tools() -> None:
     config = AppConfig()
     app = make_server(config).create_mcp_app()
 
@@ -78,5 +78,6 @@ def test_eager_server_lists_three_weather_tools() -> None:
     assert asyncio.run(list_names()) == {
         "get_hourly_weather",
         "get_daily_weather",
+        "get_weather_alerts",
         "geocode_location",
     }

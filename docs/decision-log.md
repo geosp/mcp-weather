@@ -4,6 +4,7 @@ Decisions about constraints, interfaces, tooling and process that are not record
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-23 | Alert provider failures return typed `unavailable` with null alerts in successful tool results; invalid location/geocoding keep `ToolError` behavior, and only valid NWS `InvalidPoint` returns `unsupported`. This supersedes/qualifies the 2026-12-21 provider mapping and 2026-12-22 timeout/malformed-provider rows for alert lookups; hourly/daily/geocoding behavior is unchanged | R5-R8/D7 require explicit alert availability so outages and unsupported locations are not confused with no active alerts |
 | 2026-12-22 | Provider timeouts (`TimeoutError`, including aiohttp timeout subclasses) map to fixed service-unavailable `ToolError`s alongside `ClientError`; malformed provider payloads remain unexpected `internal_error`; `LocationData` validates complete records through `LocationInfo` before cache reads/writes | Keeps R6 timeout classification on `tool_error`, preserves the existing malformed-data taxonomy, and prevents malformed cache poisoning while reusing the shared model |
 | 2026-12-21 | Reviews follow the `small` profile in `docs/reviews/README.md` | Sized to the project; change it here and in that file if the project grows |
 | 2026-12-21 | The project is licensed Unlicense | Owner's choice at setup. Revisit before inviting contributions or publishing a package. |

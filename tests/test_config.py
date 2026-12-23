@@ -1,8 +1,10 @@
 import os
+from importlib.metadata import PackageNotFoundError
 
 from mcp_service_kit.server import apply_cli_args_to_environment, create_standard_cli_parser
 
-from mcp_weather.config import AppConfig, WeatherServerConfig
+from mcp_weather import __version__
+from mcp_weather.config import AppConfig, WeatherAPIConfig, WeatherServerConfig
 
 
 def test_server_defaults_to_eager_discovery_with_auth_enabled(monkeypatch) -> None:
@@ -31,3 +33,40 @@ def test_cli_flag_overrides_discovery_to_dynamic(monkeypatch) -> None:
     apply_cli_args_to_environment(args)
 
     assert AppConfig().server.tool_discovery == "dynamic"
+
+
+def test_nws_config_defaults_and_env_overrides(monkeypatch) -> None:
+    for variable in [
+        "WEATHER_NWS_ALERTS_URL",
+        "WEATHER_NWS_POINTS_URL",
+        "WEATHER_NWS_USER_AGENT",
+    ]:
+        monkeypatch.delenv(variable, raising=False)
+
+    defaults = WeatherAPIConfig()
+    assert defaults.nws_alerts_url == "https://api.weather.gov/alerts/active"
+    assert defaults.nws_points_url == "https://api.weather.gov/points"
+    assert defaults.nws_user_agent == (
+        f"mcp-weather/{__version__} (https://github.com/geosp/mcp-weather)"
+    )
+
+    monkeypatch.setenv("WEATHER_NWS_ALERTS_URL", "https://alerts.example/active")
+    monkeypatch.setenv("WEATHER_NWS_POINTS_URL", "https://points.example/points")
+    monkeypatch.setenv("WEATHER_NWS_USER_AGENT", "test-agent/1.0")
+    overridden = WeatherAPIConfig()
+    assert overridden.nws_alerts_url == "https://alerts.example/active"
+    assert overridden.nws_points_url == "https://points.example/points"
+    assert overridden.nws_user_agent == "test-agent/1.0"
+
+
+def test_nws_user_agent_falls_back_without_package_metadata(monkeypatch) -> None:
+    monkeypatch.delenv("WEATHER_NWS_USER_AGENT", raising=False)
+
+    def missing_version(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr("mcp_weather.config.version", missing_version)
+
+    assert WeatherAPIConfig().nws_user_agent == (
+        "mcp-weather/0.0.0 (https://github.com/geosp/mcp-weather)"
+    )

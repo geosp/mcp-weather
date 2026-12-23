@@ -18,6 +18,13 @@ from mcp_weather.features.hourly_weather.models import (
     HourlyForecast,
     WeatherResponse,
 )
+from mcp_weather.features.weather_alerts.models import (
+    ALERT_COVERAGE_SCOPE,
+    AlertCoverage,
+    WeatherAlert,
+    WeatherAlertsRequest,
+    WeatherAlertsResponse,
+)
 from mcp_weather.location_data import LocationData
 from mcp_weather.server import WeatherMCPServer, WeatherMCPService
 from mcp_weather.shared.correlation import get_request_id
@@ -124,6 +131,60 @@ def sample_daily_response(request_id: str | None = None) -> DailyWeatherResponse
     )
 
 
+def sample_alert(alert_id: str = "alert-1") -> WeatherAlert:
+    return WeatherAlert(
+        id=alert_id,
+        event="Flood Watch",
+        severity="Severe",
+        urgency="Future",
+        certainty="Possible",
+        headline="Flood Watch issued for example area",
+        description="Official provider description.",
+        instruction="Official provider instructions.",
+        area_desc="Example County",
+        status="Actual",
+        message_type="Alert",
+        sent="2026-12-22T12:00:00-05:00",
+        effective="2026-12-22T12:00:00-05:00",
+        onset="2026-12-23T06:00:00-05:00",
+        ends="2026-12-24T06:00:00-05:00",
+        expires="2026-12-23T12:00:00-05:00",
+        sender_name="NWS Tallahassee FL",
+        source_url="https://api.weather.gov/alerts/alert-1",
+        source_id="urn:oid:alert-1",
+    )
+
+
+def sample_alerts_response(
+    request_id: str | None = None,
+    *,
+    status: str = "success",
+    alerts: list[WeatherAlert] | None = None,
+) -> WeatherAlertsResponse:
+    if status == "success" and alerts is None:
+        alerts = [sample_alert()]
+    if status != "success":
+        alerts = None
+    supported = status != "unsupported"
+    return WeatherAlertsResponse(
+        location="Tallahassee",
+        country="United States",
+        coordinates=Coordinates(latitude=30.4383, longitude=-84.2807),
+        timezone="America/New_York",
+        provider="NWS",
+        coverage=AlertCoverage(
+            supported=supported,
+            office="TAE",
+            forecast_zone="FLZ017",
+            county="FLC073",
+        ),
+        retrieved_at="2026-12-22T17:00:00Z",
+        status=status,  # type: ignore[arg-type]
+        alerts=alerts,
+        request_id=request_id or "test-request-id",
+    )
+
+
 def sample_location_data() -> LocationData:
     return LocationData(
         latitude=30.4383,
@@ -140,9 +201,11 @@ def build_app(
     tool_discovery: str = "eager",
     weather_error: Exception | None = None,
     daily_error: Exception | None = None,
+    alerts_error: Exception | None = None,
     geocode_error: Exception | None = None,
     weather_response: WeatherResponse | None = None,
     daily_response: DailyWeatherResponse | None = None,
+    alerts_response: WeatherAlertsResponse | None = None,
     location_data: LocationData | None = None,
 ):
     config = AppConfig(
@@ -154,6 +217,7 @@ def build_app(
     service.initialize()
     assert service.weather_service is not None
     assert service.geocoding_service is not None
+    assert service.alerts_service is not None
 
     async def fake_weather(
         location: str, hours: int = 12, units: str = "metric"
@@ -177,6 +241,15 @@ def build_app(
             else sample_daily_response(request_id=get_request_id() or "direct")
         )
 
+    async def fake_alerts(session: object, location: str) -> WeatherAlertsResponse:
+        if alerts_error is not None:
+            raise alerts_error
+        return (
+            alerts_response
+            if alerts_response is not None
+            else sample_alerts_response(request_id=get_request_id() or "direct")
+        )
+
     async def fake_geocode(session: object, location: str) -> LocationData:
         if geocode_error is not None:
             raise geocode_error
@@ -184,6 +257,7 @@ def build_app(
 
     monkeypatch.setattr(service.weather_service, "get_weather", fake_weather)
     monkeypatch.setattr(service.weather_service, "get_daily_weather", fake_daily_weather)
+    monkeypatch.setattr(service.alerts_service, "get_weather_alerts", fake_alerts)
     monkeypatch.setattr(service.geocoding_service, "get_location_coordinates", fake_geocode)
     return WeatherMCPServer(config.server, service).create_mcp_app()
 
@@ -195,7 +269,12 @@ async def test_eager_server_lists_tools_and_validates_typed_outputs(
 
     async with Client(app) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
-        assert set(tools) == {"get_hourly_weather", "get_daily_weather", "geocode_location"}
+        assert set(tools) == {
+            "get_hourly_weather",
+            "get_daily_weather",
+            "get_weather_alerts",
+            "geocode_location",
+        }
 
         weather = await client.call_tool(
             "get_hourly_weather", {"location": "Tallahassee"}, raise_on_error=False
@@ -262,6 +341,58 @@ async def test_eager_server_lists_tools_and_validates_typed_outputs(
         }
         assert "current_source" not in daily.structured_content
 
+        alerts = await client.call_tool(
+            "get_weather_alerts", {"location": "Tallahassee"}, raise_on_error=False
+        )
+        assert alerts.is_error is False
+        assert alerts.structured_content is not None
+        alerts_schema = tools["get_weather_alerts"].output_schema
+        assert alerts_schema is not None
+        validate(alerts.structured_content, alerts_schema)
+        assert set(alerts.structured_content) == {
+            "location",
+            "country",
+            "coordinates",
+            "timezone",
+            "provider",
+            "coverage",
+            "retrieved_at",
+            "status",
+            "alerts",
+            "request_id",
+        }
+        assert set(alerts.structured_content["coverage"]) == {
+            "provider",
+            "scope",
+            "supported",
+            "office",
+            "forecast_zone",
+            "county",
+        }
+        assert set(alerts.structured_content["alerts"][0]) == {
+            "id",
+            "event",
+            "severity",
+            "urgency",
+            "certainty",
+            "headline",
+            "description",
+            "instruction",
+            "area_desc",
+            "status",
+            "message_type",
+            "sent",
+            "effective",
+            "onset",
+            "ends",
+            "expires",
+            "sender_name",
+            "source_url",
+            "source_id",
+        }
+        assert alerts.structured_content["status"] == "success"
+        assert alerts.structured_content["provider"] == "NWS"
+
         geocode = await client.call_tool(
             "geocode_location", {"location": "Tallahassee"}, raise_on_error=False
         )
@@ -285,8 +416,16 @@ async def test_dynamic_server_uses_search_and_call_tool(monkeypatch: pytest.Monk
 
     async with Client(app) as client:
         names = {tool.name for tool in await client.list_tools()}
-        assert {"search_tools", "call_tool"} <= names
+        assert {"search_tools", "call_tool", "get_instructions"} <= names
         assert "get_hourly_weather" not in names
+        assert "get_daily_weather" not in names
+        assert "get_weather_alerts" not in names
+        assert "geocode_location" not in names
+
+        instructions = await client.call_tool("get_instructions", {}, raise_on_error=False)
+        assert instructions.is_error is False
+        assert "get_weather_alerts" in instructions.content[0].text
+        assert "status" in instructions.content[0].text
 
         search = await client.call_tool(
             "search_tools", {"query": "get_hourly_weather"}, raise_on_error=False
@@ -312,9 +451,29 @@ async def test_dynamic_server_uses_search_and_call_tool(monkeypatch: pytest.Monk
         assert daily.structured_content["location"] == "Tallahassee"
         assert daily.structured_content["requested_days"] == 7
 
+        alerts = await client.call_tool(
+            "call_tool",
+            {"name": "get_weather_alerts", "arguments": {"location": "Tallahassee"}},
+            raise_on_error=False,
+        )
+        assert alerts.is_error is False
+        assert alerts.structured_content is not None
+        assert alerts.structured_content["status"] == "success"
+        assert alerts.structured_content["provider"] == "NWS"
+
+        geocode = await client.call_tool(
+            "call_tool",
+            {"name": "geocode_location", "arguments": {"location": "Tallahassee"}},
+            raise_on_error=False,
+        )
+        assert geocode.is_error is False
+        assert geocode.structured_content is not None
+        assert geocode.structured_content["location"] == "Tallahassee"
+
 
 @pytest.mark.parametrize(
-    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+    "tool_name",
+    ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
 )
 @pytest.mark.parametrize("location", ["", "   ", "x" * 101])
 async def test_invalid_locations_return_tool_error(
@@ -360,7 +519,8 @@ def test_geocoding_response_model_fields() -> None:
 
 
 @pytest.mark.parametrize(
-    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+    "tool_name",
+    ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
 )
 @pytest.mark.parametrize("arguments", [{}, {"location": 123}])
 async def test_schema_errors_for_both_tools(
@@ -411,6 +571,16 @@ async def test_dynamic_call_tool_supports_geocode_location(monkeypatch: pytest.M
             "Weather service unavailable",
         ),
         (
+            "get_weather_alerts",
+            ToolError("Location not found"),
+            "Location not found",
+        ),
+        (
+            "get_weather_alerts",
+            ToolError("Geocoding service unavailable"),
+            "Geocoding service unavailable",
+        ),
+        (
             "geocode_location",
             ToolError("Geocoding service unavailable"),
             "Geocoding service unavailable",
@@ -424,6 +594,8 @@ async def test_upstream_tool_errors_for_both_tools(
         kwargs = {"weather_error": error}
     elif tool_name == "get_daily_weather":
         kwargs = {"daily_error": error}
+    elif tool_name == "get_weather_alerts":
+        kwargs = {"alerts_error": error}
     else:
         kwargs = {"geocode_error": error}
     app = build_app(monkeypatch, **kwargs)
@@ -469,7 +641,8 @@ async def test_bad_location_data_coordinate_maps_to_internal_error(
 
 
 @pytest.mark.parametrize(
-    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+    "tool_name",
+    ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
 )
 async def test_validation_error_map_key_errors_to_internal_error(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
@@ -478,6 +651,8 @@ async def test_validation_error_map_key_errors_to_internal_error(
         kwargs = {"weather_error": make_validation_error()}
     elif tool_name == "get_daily_weather":
         kwargs = {"daily_error": make_validation_error()}
+    elif tool_name == "get_weather_alerts":
+        kwargs = {"alerts_error": make_validation_error()}
     else:
         kwargs = {"geocode_error": make_validation_error()}
     app = build_app(monkeypatch, **kwargs)
@@ -491,7 +666,8 @@ async def test_validation_error_map_key_errors_to_internal_error(
 
 
 @pytest.mark.parametrize(
-    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+    "tool_name",
+    ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
 )
 async def test_unexpected_exception_generic_message(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
@@ -500,6 +676,8 @@ async def test_unexpected_exception_generic_message(
         kwargs = {"weather_error": RuntimeError("SECRET_RUNTIME")}
     elif tool_name == "get_daily_weather":
         kwargs = {"daily_error": RuntimeError("SECRET_RUNTIME")}
+    elif tool_name == "get_weather_alerts":
+        kwargs = {"alerts_error": RuntimeError("SECRET_RUNTIME")}
     else:
         kwargs = {"geocode_error": RuntimeError("SECRET_RUNTIME")}
     app = build_app(monkeypatch, **kwargs)
@@ -522,6 +700,7 @@ def test_compat_models_reexports_are_canonical() -> None:
     from mcp_weather.features.daily_weather import models as daily
     from mcp_weather.features.geocoding import models as geocoding
     from mcp_weather.features.hourly_weather import models as hourly
+    from mcp_weather.features.weather_alerts import models as alerts
     from mcp_weather.location_data import LocationData as CanonicalLocationData
     from mcp_weather.shared import models as shared
 
@@ -533,6 +712,10 @@ def test_compat_models_reexports_are_canonical() -> None:
     assert compat.DailyForecast is daily.DailyForecast
     assert compat.DailyWeatherRequest is daily.DailyWeatherRequest
     assert compat.DailyWeatherResponse is daily.DailyWeatherResponse
+    assert compat.AlertCoverage is alerts.AlertCoverage
+    assert compat.WeatherAlert is alerts.WeatherAlert
+    assert compat.WeatherAlertsRequest is alerts.WeatherAlertsRequest
+    assert compat.WeatherAlertsResponse is alerts.WeatherAlertsResponse
     assert compat.Coordinates is shared.Coordinates
     assert compat.LocationInfo is shared.LocationInfo
     assert compat.Measurement is shared.Measurement
@@ -627,7 +810,8 @@ async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
 
 
 @pytest.mark.parametrize(
-    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+    "tool_name",
+    ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
 )
 async def test_malformed_provider_maps_to_internal_error(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
@@ -637,6 +821,8 @@ async def test_malformed_provider_maps_to_internal_error(
         app = build_app(monkeypatch, weather_error=error)
     elif tool_name == "get_daily_weather":
         app = build_app(monkeypatch, daily_error=error)
+    elif tool_name == "get_weather_alerts":
+        app = build_app(monkeypatch, alerts_error=error)
     else:
         app = build_app(monkeypatch, geocode_error=error)
     arguments = {"location": "Tallahassee"}
@@ -777,6 +963,136 @@ async def test_dynamic_inner_daily_tool_logs_reuse_outer_request_id(
         record
         for record in caplog.records
         if record.name == "mcp_weather.features.daily_weather.tool"
+    ]
+    assert records
+    assert all(getattr(record, "request_id", None) == request_id for record in records)
+
+
+def test_alert_request_model_and_schema_exports() -> None:
+    request = WeatherAlertsRequest(location="  Tallahassee  ")
+    assert isinstance(request, LocationRequest)
+    assert request.location == "Tallahassee"
+    with pytest.raises(ValidationError):
+        WeatherAlertsRequest(location="   ")
+
+    assert AlertCoverage.model_fields["provider"].is_required() is False
+    assert AlertCoverage.model_fields["scope"].is_required() is False
+    coverage = AlertCoverage(supported=True)
+    assert coverage.provider == "NWS"
+    assert coverage.scope == ALERT_COVERAGE_SCOPE
+    assert coverage.office is None
+    assert coverage.forecast_zone is None
+    assert coverage.county is None
+    with pytest.raises(ValidationError):
+        AlertCoverage(supported=True, provider="OTHER")  # type: ignore[arg-type]
+
+    alert = sample_alert()
+    assert alert.id == "alert-1"
+    assert alert.instruction == "Official provider instructions."
+    assert alert.ends != alert.expires
+    response = sample_alerts_response(request_id="test-id")
+    assert response.provider == "NWS"
+    assert response.status == "success"
+    assert response.alerts is not None
+    assert response.coverage.supported is True
+    assert "data_source" not in response.model_dump()
+    assert "current_source" not in response.model_dump()
+
+
+@pytest.mark.parametrize("status", ["unavailable", "unsupported"])
+async def test_alert_typed_failure_statuses_are_successful_tool_results(
+    monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    response = sample_alerts_response(status=status)
+    app = build_app(monkeypatch, alerts_response=response)
+
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "get_weather_alerts", {"location": "Tallahassee"}, raise_on_error=False
+        )
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["status"] == status
+    assert result.structured_content["alerts"] is None
+    assert result.structured_content["request_id"]
+    schema = None
+    async with Client(build_app(monkeypatch)) as client:
+        tools = {tool.name: tool for tool in await client.list_tools()}
+        schema = tools["get_weather_alerts"].output_schema
+    assert schema is not None
+    validate(result.structured_content, schema)
+
+
+async def test_alert_unavailable_does_not_affect_hourly_forecast(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unavailable = sample_alerts_response(status="unavailable")
+    app = build_app(monkeypatch, alerts_response=unavailable)
+
+    async with Client(app) as client:
+        alert_result = await client.call_tool(
+            "get_weather_alerts", {"location": "Tallahassee"}, raise_on_error=False
+        )
+        hourly = await client.call_tool(
+            "get_hourly_weather", {"location": "Tallahassee"}, raise_on_error=False
+        )
+
+    assert alert_result.is_error is False
+    assert alert_result.structured_content is not None
+    assert alert_result.structured_content["status"] == "unavailable"
+    assert alert_result.structured_content["alerts"] is None
+    assert hourly.is_error is False
+    assert hourly.structured_content is not None
+    assert hourly.structured_content["location"] == "Tallahassee"
+    assert hourly.structured_content["request_id"]
+
+
+async def test_alert_request_id_and_tool_logs(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        caplog.clear()
+        first = await client.call_tool("get_weather_alerts", {"location": "Tallahassee"})
+        first_records = [
+            record
+            for record in caplog.records
+            if record.name == "mcp_weather.features.weather_alerts.tool"
+        ]
+        caplog.clear()
+        second = await client.call_tool("get_weather_alerts", {"location": "Tallahassee"})
+    assert first.structured_content is not None
+    assert second.structured_content is not None
+    assert first.structured_content["request_id"]
+    assert first.structured_content["request_id"] != second.structured_content["request_id"]
+    assert first_records
+    assert all(
+        getattr(record, "request_id", None) == first.structured_content["request_id"]
+        for record in first_records
+    )
+
+
+async def test_dynamic_inner_alert_tool_logs_reuse_outer_request_id(
+    monkeypatch: pytest.MonkeyPatch, caplog
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch, tool_discovery="dynamic")
+    async with Client(app) as client:
+        caplog.clear()
+        result = await client.call_tool(
+            "call_tool",
+            {"name": "get_weather_alerts", "arguments": {"location": "Tallahassee"}},
+        )
+    assert result.structured_content is not None
+    request_id = result.structured_content["request_id"]
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_weather.features.weather_alerts.tool"
     ]
     assert records
     assert all(getattr(record, "request_id", None) == request_id for record in records)
