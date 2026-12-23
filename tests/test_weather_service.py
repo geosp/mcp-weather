@@ -15,6 +15,7 @@ from mcp_weather.models import (
     DailyWeatherResponse,
     HourlyForecast,
 )
+from mcp_weather.shared.correlation import request_context
 from mcp_weather.shared.http_utils import MalformedProviderPayloadError
 from mcp_weather.shared.time_utils import (
     current_age_seconds,
@@ -313,14 +314,17 @@ def wire_weather(
     location: LocationData | None = None,
     raw: bytes | None = None,
     status: int = 200,
+    geocode_calls: list[str] | None = None,
 ):
     session = FakeSession(payload=payload, raw=raw, status=status)
 
     async def fake_get_location(current_session, location_name, *, use_cache: bool = True):
+        if geocode_calls is not None:
+            geocode_calls.append(location_name)
         return location or location_data()
 
     monkeypatch.setattr(service.geocoding_service, "get_location_coordinates", fake_get_location)
-    monkeypatch.setattr(weather_service_module, "ClientSession", lambda: session)
+    monkeypatch.setattr(weather_service_module, "ClientSession", lambda s=session: s)
     return session
 
 
@@ -545,6 +549,8 @@ def test_country_code_and_legacy_auto_resolution() -> None:
     assert resolve_unit_system("auto", country_code="us") == "imperial"
     assert resolve_unit_system("auto", country="United States") == "imperial"
     assert resolve_unit_system("auto", country_code="FR", country="France") == "metric"
+    assert resolve_unit_system("auto") == "metric"
+    assert resolve_unit_system("auto", None, "") == "metric"
     assert resolve_unit_system("metric", country_code="US") == "metric"
 
 
@@ -889,7 +895,21 @@ async def test_get_daily_weather_defaults_fields_and_params(monkeypatch) -> None
     assert params["timeformat"] == "unixtime"
     assert params["timezone"] == "America/New_York"
     assert "daily" in params and "hourly" not in params and "current" not in params
-    assert "weather_code" in str(params["daily"])
+    assert set(str(params["daily"]).split(",")) == {
+        "weather_code",
+        "temperature_2m_max",
+        "temperature_2m_min",
+        "apparent_temperature_max",
+        "apparent_temperature_min",
+        "precipitation_sum",
+        "precipitation_probability_max",
+        "wind_speed_10m_max",
+        "wind_gusts_10m_max",
+        "wind_direction_10m_dominant",
+        "sunrise",
+        "sunset",
+        "uv_index_max",
+    }
     assert params["temperature_unit"] == "celsius"
     assert params["wind_speed_unit"] == "kmh"
     assert params["precipitation_unit"] == "mm"
@@ -969,6 +989,17 @@ async def test_daily_units_auto_us_imperial_and_legacy_fallback(monkeypatch) -> 
     assert explicit.unit_system == "imperial"
     assert explicit.daily_forecast[0].temperature_max.unit == "°F"
 
+    unknown_service = make_service()
+    wire_weather(
+        monkeypatch,
+        unknown_service,
+        daily_provider_payload(unit_system="metric", timezone="UTC"),
+        location=location_data(country="", country_code=None, timezone="UTC"),
+    )
+    unknown = await unknown_service.get_daily_weather("Nowhere", units="auto")
+    assert unknown.unit_system == "metric"
+    assert unknown.daily_forecast[0].temperature_max.unit == "°C"
+
 
 async def test_daily_missing_values_unknown_codes_and_null_direction(monkeypatch) -> None:
     service = make_service()
@@ -1016,6 +1047,11 @@ async def test_daily_short_and_empty_time_returns_fewer_or_no_records(monkeypatc
     assert response.requested_days == 7
     assert len(response.daily_forecast) == 2
 
+    wire_weather(monkeypatch, service, daily_provider_payload(daily_overrides={"time": []}))
+    empty_response = await service.get_daily_weather("Tallahassee")
+    assert empty_response.daily_forecast == []
+    assert empty_response.requested_days == 7
+
     tz = TZ_NY
     empty = service._build_daily_forecast({"time": []}, tz, -18000.0, 7, "metric")
     assert empty == []
@@ -1037,10 +1073,16 @@ async def test_daily_core_malformed_payloads_raise(monkeypatch) -> None:
         lambda p: p["daily"].pop("time"),
         lambda p: p["daily"].__setitem__("time", ["bad-epoch"]),
         lambda p: p["daily"].__setitem__("time", [True]),
+        lambda p: p["daily"].__setitem__("time", [10**30]),
+        lambda p: p["daily"].__setitem__("time", [float("inf")]),
+        lambda p: p["daily"].__setitem__("sunrise", [10**30]),
+        lambda p: p["daily"].__setitem__("sunset", [10**30]),
         lambda p: p["daily"].__setitem__("temperature_2m_max", "not-a-list"),
         lambda p: p.pop("utc_offset_seconds"),
         lambda p: p.__setitem__("utc_offset_seconds", True),
         lambda p: p.__setitem__("utc_offset_seconds", "bad"),
+        lambda p: p.__setitem__("utc_offset_seconds", 1e30),
+        lambda p: p.__setitem__("utc_offset_seconds", float("nan")),
         lambda p: p.pop("timezone"),
         lambda p: p.__setitem__("timezone", "Not/A_Zone"),
     ]:
@@ -1054,14 +1096,32 @@ async def test_daily_core_malformed_payloads_raise(monkeypatch) -> None:
             await service.get_daily_weather("Tallahassee")
 
 
-async def test_daily_unit_mismatch_and_missing_metadata_raise(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "key",
+    [
+        "temperature_2m_max",
+        "temperature_2m_min",
+        "apparent_temperature_max",
+        "apparent_temperature_min",
+        "precipitation_sum",
+        "wind_speed_10m_max",
+        "wind_gusts_10m_max",
+        "precipitation_probability_max",
+        "wind_direction_10m_dominant",
+        "uv_index_max",
+    ],
+)
+async def test_daily_unit_mismatch_raises(monkeypatch, key: str) -> None:
     service = make_service()
     payload = daily_provider_payload()
-    payload["daily_units"]["temperature_2m_max"] = "°F"  # type: ignore[index]
+    payload["daily_units"][key] = "bad-unit"  # type: ignore[index]
     wire_weather(monkeypatch, service, payload)
     with pytest.raises(MalformedProviderPayloadError):
         await service.get_daily_weather("Tallahassee")
 
+
+async def test_daily_missing_required_unit_metadata_raises(monkeypatch) -> None:
+    service = make_service()
     missing = daily_provider_payload()
     del missing["daily_units"]["wind_gusts_10m_max"]  # type: ignore[union-attr]
     wire_weather(monkeypatch, service, missing)
@@ -1132,13 +1192,48 @@ async def test_daily_fractional_offset_date_labels_and_sunrise(monkeypatch) -> N
 
 async def test_daily_service_validates_location_and_days_before_network(monkeypatch) -> None:
     service = make_service()
-    session = wire_weather(monkeypatch, service, daily_provider_payload())
+    geocode_calls: list[str] = []
+    session = wire_weather(
+        monkeypatch, service, daily_provider_payload(), geocode_calls=geocode_calls
+    )
     with pytest.raises(ValueError, match="empty"):
         await service.get_daily_weather("   ")
     for days in (0, 17, True):
         with pytest.raises(ValueError, match="Days"):
             await service.get_daily_weather("Tallahassee", days=days)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Invalid units"):
+        await service.get_daily_weather("Tallahassee", units="kelvin")  # type: ignore[arg-type]
     assert session.calls == []
+    assert geocode_calls == []
+
+
+@pytest.mark.parametrize("method_name", ["get_weather", "get_daily_weather"])
+async def test_service_validates_units_before_network(monkeypatch, method_name: str) -> None:
+    service = make_service()
+    geocode_calls: list[str] = []
+    session = wire_weather(
+        monkeypatch,
+        service,
+        daily_provider_payload() if method_name == "get_daily_weather" else provider_payload(),
+        geocode_calls=geocode_calls,
+    )
+    with pytest.raises(ValueError, match="Invalid units"):
+        await getattr(service, method_name)("Tallahassee", units="kelvin")  # type: ignore[arg-type]
+    assert session.calls == []
+    assert geocode_calls == []
+
+
+@pytest.mark.parametrize(
+    ("method_name", "low", "high"),
+    [("_validate_hours", 1, 48), ("_validate_days", 1, 16)],
+)
+def test_bounded_horizon_validators(method_name: str, low: int, high: int) -> None:
+    validator = getattr(make_service(), method_name)
+    assert validator(low) == low
+    assert validator(high) == high
+    for bad in (True, "7", 7.0, low - 1, high + 1):
+        with pytest.raises(ValueError):
+            validator(bad)
 
 
 async def test_daily_request_id_and_correlated_logs(monkeypatch, caplog) -> None:
@@ -1146,14 +1241,13 @@ async def test_daily_request_id_and_correlated_logs(monkeypatch, caplog) -> None
     service = make_service()
     wire_weather(monkeypatch, service, daily_provider_payload())
 
-    response = await service.get_daily_weather("Tallahassee")
-    records = [
-        r
-        for r in caplog.records
-        if r.name == "mcp_weather.weather_service" and getattr(r, "request_id", None) is not None
-    ]
+    with request_context("outer-daily-id"):
+        caplog.clear()
+        response = await service.get_daily_weather("Tallahassee")
+    records = [r for r in caplog.records if r.name == "mcp_weather.weather_service"]
+    assert response.request_id == "outer-daily-id"
     assert records
-    assert all(r.request_id == response.request_id for r in records)
+    assert all(getattr(r, "request_id", None) == "outer-daily-id" for r in records)
     assert isinstance(response, DailyWeatherResponse)
 
 
@@ -1164,3 +1258,55 @@ async def test_fetch_weather_requires_exactly_one_horizon(kwargs) -> None:
     with pytest.raises(ValueError, match="exactly one"):
         await service._fetch_weather(session, 30.0, -84.0, **kwargs)  # type: ignore[arg-type]
     assert session.calls == []
+
+
+async def test_daily_tool_end_to_end_uses_real_service(monkeypatch) -> None:
+    from fastmcp import Client
+    from jsonschema import validate
+
+    from mcp_weather.config import AppConfig, WeatherServerConfig
+    from mcp_weather.server import WeatherMCPServer, WeatherMCPService
+
+    for discovery in ("eager", "dynamic"):
+        config = AppConfig(
+            server=WeatherServerConfig(
+                transport="stdio", auth_enabled=False, tool_discovery=discovery
+            )
+        )
+        app_service = WeatherMCPService(config)
+        app_service.initialize()
+        assert app_service.weather_service is not None
+        assert app_service.geocoding_service is not None
+
+        async def fake_get_location(current_session, location_name, *, use_cache: bool = True):
+            return location_data()
+
+        monkeypatch.setattr(
+            app_service.weather_service.geocoding_service,
+            "get_location_coordinates",
+            fake_get_location,
+        )
+        session = FakeSession(payload=daily_provider_payload())
+        monkeypatch.setattr(weather_service_module, "ClientSession", lambda s=session: s)
+        app = WeatherMCPServer(config.server, app_service).create_mcp_app()
+        async with Client(app) as client:
+            if discovery == "eager":
+                tools = {tool.name: tool for tool in await client.list_tools()}
+                result = await client.call_tool(
+                    "get_daily_weather", {"location": "Tallahassee"}, raise_on_error=False
+                )
+            else:
+                result = await client.call_tool(
+                    "call_tool",
+                    {"name": "get_daily_weather", "arguments": {"location": "Tallahassee"}},
+                    raise_on_error=False,
+                )
+            assert result.is_error is False
+            assert result.structured_content is not None
+            if discovery == "eager":
+                schema = tools["get_daily_weather"].output_schema
+                assert schema is not None
+                validate(result.structured_content, schema)
+            assert result.structured_content["requested_days"] == 7
+            assert len(result.structured_content["daily_forecast"]) == 7
+            assert result.structured_content["request_id"]

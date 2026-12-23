@@ -43,7 +43,7 @@ from mcp_weather.shared.time_utils import (
     ensure_utc,
     epoch_to_utc,
     format_epoch_local,
-    format_provider_date,
+    format_fixed_offset_date,
     format_utc,
     next_local_hour_boundary,
     parse_zoneinfo,
@@ -150,15 +150,22 @@ class WeatherService:
             raise ValueError("Location name too long (max 100 characters)")
         return location
 
+    @staticmethod
+    def _validate_bounded_int(value: object, field: str, minimum: int, maximum: int) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            raise ValueError(f"{field} must be an integer between {minimum} and {maximum}")
+        return value
+
     def _validate_hours(self, hours: object) -> int:
-        if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 48:
-            raise ValueError("Hours must be an integer between 1 and 48")
-        return hours
+        return self._validate_bounded_int(hours, "Hours", 1, 48)
 
     def _validate_days(self, days: object) -> int:
-        if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 16:
-            raise ValueError("Days must be an integer between 1 and 16")
-        return days
+        return self._validate_bounded_int(days, "Days", 1, 16)
+
+    def _validate_units(self, units: object) -> UnitChoice:
+        if units not in ("metric", "imperial", "auto"):
+            raise ValueError("Invalid units")
+        return units
 
     def _format_weather_code(self, code: int | None) -> str | None:
         if code is None:
@@ -234,17 +241,20 @@ class WeatherService:
             return None
         return self._is_day_or_none(values[index])
 
+    def _epoch_local(self, value: object, field: str, tz: ZoneInfo) -> tuple[str, datetime]:
+        try:
+            epoch = epoch_to_utc(value, field)
+        except ValueError as exc:
+            raise MalformedProviderPayloadError(str(exc)) from None
+        return format_epoch_local(epoch.timestamp(), tz), epoch
+
     def _parse_current_time(
         self, current_data: dict[str, Any], tz: ZoneInfo
     ) -> tuple[str | None, datetime | None]:
         value = current_data.get("time")
         if value is None:
             return None, None
-        try:
-            current_utc = epoch_to_utc(value, "current.time")
-        except ValueError as exc:
-            raise MalformedProviderPayloadError(str(exc)) from None
-        return format_epoch_local(current_utc.timestamp(), tz), current_utc
+        return self._epoch_local(value, "current.time", tz)
 
     def _build_current_conditions(
         self,
@@ -333,6 +343,10 @@ class WeatherService:
                     raise ToolError("Weather service unavailable")
 
                 data = await read_provider_json(resp)
+                if hours is not None:
+                    validate_provider_units(data, unit_system, ("current", "hourly"))
+                else:
+                    validate_provider_units(data, unit_system, ("daily",))
                 correlation_log(
                     logger,
                     logging.DEBUG,
@@ -473,10 +487,11 @@ class WeatherService:
 
     def _parse_utc_offset_seconds(self, data: dict[str, Any]) -> float:
         value = data.get("utc_offset_seconds")
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if value is None:
             raise MalformedProviderPayloadError("invalid utc_offset_seconds")
-        offset = float(value)
-        if not math.isfinite(offset):
+        offset = self._number_or_none(value, "utc_offset_seconds")
+        assert offset is not None
+        if not -86400 <= offset <= 86400:
             raise MalformedProviderPayloadError("invalid utc_offset_seconds")
         return offset
 
@@ -492,11 +507,7 @@ class WeatherService:
         value = values[index]
         if value is None:
             return None
-        try:
-            epoch = epoch_to_utc(value, field)
-        except ValueError as exc:
-            raise MalformedProviderPayloadError(str(exc)) from None
-        return format_epoch_local(epoch.timestamp(), tz)
+        return self._epoch_local(value, field, tz)[0]
 
     def _build_daily_forecast(
         self,
@@ -512,13 +523,12 @@ class WeatherService:
             raise MalformedProviderPayloadError("daily.time must be a list")
 
         time_values = daily_data["time"]
-        parsed_times: list[object] = []
+        parsed_times: list[datetime] = []
         for value in time_values:
             try:
-                epoch_to_utc(value, "daily.time")
+                parsed_times.append(epoch_to_utc(value, "daily.time"))
             except ValueError as exc:
                 raise MalformedProviderPayloadError(str(exc)) from None
-            parsed_times.append(value)
 
         codes = self._value_array(daily_data, "weather_code")
         temps_max = self._value_array(daily_data, "temperature_2m_max")
@@ -541,9 +551,7 @@ class WeatherService:
             code = self._array_weather_code(codes, index)
             forecast.append(
                 DailyForecast(
-                    date=format_provider_date(
-                        parsed_times[index], utc_offset_seconds, "daily.time"
-                    ),
+                    date=format_fixed_offset_date(parsed_times[index], utc_offset_seconds),
                     weather=self._format_weather_code(code),
                     weather_code=code,
                     temperature_max=Measurement(
@@ -602,6 +610,7 @@ class WeatherService:
     ) -> DailyWeatherResponse:
         location = self._validate_location(location)
         days = self._validate_days(days)
+        units = self._validate_units(units)
         with request_context() as request_id:
             correlation_log(logger, logging.INFO, f"Fetching daily weather for: {location}")
 
@@ -636,7 +645,6 @@ class WeatherService:
             if tz is None:
                 raise MalformedProviderPayloadError("weather response has no valid timezone")
 
-            validate_provider_units(weather_data, unit_system, ("daily",))
             utc_offset_seconds = self._parse_utc_offset_seconds(weather_data)
             daily_forecast = self._build_daily_forecast(
                 daily_data, tz, utc_offset_seconds, days, unit_system
@@ -672,6 +680,7 @@ class WeatherService:
     ) -> WeatherResponse:
         location = self._validate_location(location)
         hours = self._validate_hours(hours)
+        units = self._validate_units(units)
         with request_context() as request_id:
             correlation_log(logger, logging.INFO, f"Fetching weather for: {location}")
             request_time = ensure_utc(self._clock())
@@ -708,7 +717,6 @@ class WeatherService:
             if tz is None:
                 raise MalformedProviderPayloadError("weather response has no valid timezone")
 
-            validate_provider_units(weather_data, unit_system, ("current", "hourly"))
             parsed_time = self._parse_current_time(current_data, tz)
             current_conditions = self._build_current_conditions(
                 current_data, tz, unit_system, parsed_time

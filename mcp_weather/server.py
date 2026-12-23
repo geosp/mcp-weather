@@ -100,7 +100,7 @@ class WeatherMCPService(BaseService):
         daily_weather.tool.register_tool(mcp, self.weather_service)
         geocoding.tool.register_tool(mcp, self.geocoding_service)
 
-        logger.info("Registered weather and geocoding tools with MCP server")
+        logger.info("Registered hourly weather, daily weather, and geocoding tools with MCP server")
 
 
 # ============================================================================

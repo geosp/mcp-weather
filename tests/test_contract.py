@@ -738,17 +738,45 @@ async def test_daily_request_id_and_tool_logs(monkeypatch: pytest.MonkeyPatch, c
     caplog.set_level(logging.INFO, logger="mcp_weather")
     app = build_app(monkeypatch)
     async with Client(app) as client:
+        caplog.clear()
         first = await client.call_tool("get_daily_weather", {"location": "Tallahassee"})
+        first_records = [
+            record
+            for record in caplog.records
+            if record.name == "mcp_weather.features.daily_weather.tool"
+        ]
+        caplog.clear()
         second = await client.call_tool("get_daily_weather", {"location": "Tallahassee"})
     assert first.structured_content is not None
     assert second.structured_content is not None
     assert first.structured_content["request_id"]
     assert first.structured_content["request_id"] != second.structured_content["request_id"]
-    request_id = first.structured_content["request_id"]
+    assert first_records
+    assert all(
+        getattr(record, "request_id", None) == first.structured_content["request_id"]
+        for record in first_records
+    )
+
+
+async def test_dynamic_inner_daily_tool_logs_reuse_outer_request_id(
+    monkeypatch: pytest.MonkeyPatch, caplog
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch, tool_discovery="dynamic")
+    async with Client(app) as client:
+        caplog.clear()
+        result = await client.call_tool(
+            "call_tool",
+            {"name": "get_daily_weather", "arguments": {"location": "Tallahassee"}},
+        )
+    assert result.structured_content is not None
+    request_id = result.structured_content["request_id"]
     records = [
         record
         for record in caplog.records
         if record.name == "mcp_weather.features.daily_weather.tool"
     ]
     assert records
-    assert any(getattr(record, "request_id", None) == request_id for record in records)
+    assert all(getattr(record, "request_id", None) == request_id for record in records)

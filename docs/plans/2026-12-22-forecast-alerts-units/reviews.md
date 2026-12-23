@@ -271,3 +271,35 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-c
 | J4 | Minor | contract | Geocoding body-read error test lacked caplog redaction/request-id assertions | fixed: caplog sentinel and request_id assertions for geocoding body-read path |
 | J5 | Nit | contract | Schema examples used naive timestamps and omitted new required fields | fixed: updated CurrentConditions/HourlyForecast/WeatherResponse examples |
 | J6 | Nit | contract | Deprecated `ForecastRequest` description referenced nonexistent `DailyWeatherRequest` | fixed: reference only `HourlyWeatherRequest` until phase 2 |
+
+## 2026-12-23 · impl-review · phase 02 · round 1 · passed
+Diff base: `45386b0`; reviewed `5bac700`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-02-phase02-contract.md`, `impl-review-02-phase02-failure-and-retry.md`, `impl-review-02-phase02-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| L1 | Minor | contract | Daily tool→real service wiring never exercised through the MCP boundary | fixed: eager/dynamic end-to-end test with real `WeatherService` in `tests/test_weather_service.py` |
+| L2 | Minor | contract | Daily and hourly tool handlers duplicate each other | accepted: separate feature modules are the documented layout; parameterized contract tests cover validation/provider/unexpected-error parity |
+| L3 | Minor | contract | `get_daily_weather` repeats the location/unit/timezone/fetch scaffold of `get_weather` | accepted: shared `_fetch_weather` now centralizes fetch, decode, unit metadata, and log behavior; remaining scaffold is short and feature-specific |
+| L4 | Minor | contract | D6 exact daily variable list not pinned by tests | fixed: exact daily variable set assertion in `tests/test_weather_service.py` |
+| L5 | Minor | contract | `_validate_days` duplicates `_validate_hours` | fixed: shared `_validate_bounded_int` plus parametrized validator test |
+| L6 | Minor | failure and retry | Non-finite/out-of-range epochs and huge offsets escape `MalformedProviderPayloadError` | fixed: finite/range checks in `epoch_to_utc`, bounded `utc_offset_seconds`, malformed payload tests |
+| L7 | Minor | failure and retry, scope | Invalid `units` is rejected only after geocoding and cache write | fixed: pre-network `_validate_units` in both forecast services; zero-call tests |
+| L8 | Minor | scope and composition | Unit-metadata validation not in the shared `_fetch_weather` helper promised by the plan | fixed: `validate_provider_units` moved into `_fetch_weather`; caller duplicates removed |
+| L9 | Minor | scope and composition | Before-network test does not observe the geocoding call | fixed: `wire_weather` records geocode calls and the test asserts none |
+| L10 | Minor | scope and composition | R2 `auto` + unknown country -> metric not tested | fixed: `resolve_unit_system` unknown-country assertions and daily unknown-country auto test |
+| L11 | Minor | scope and composition | Daily correlation tests miss records without `request_id` or outer-ID reuse | fixed: outer `request_context` assertion, all tool/service record checks, dynamic daily inner-ID test |
+| L12 | Nit | contract | `_parse_utc_offset_seconds` duplicates `_number_or_none` and accepts implausible offsets | fixed: reuses `_number_or_none` with a ±86400s bound |
+| L13 | Nit | contract | `_array_local_time` duplicates epoch parse/format wrapper | fixed: shared `_epoch_local` helper |
+| L14 | Nit | contract | Daily time epochs parsed twice; single-caller date helper | fixed: parse once and use `format_fixed_offset_date` |
+| L15 | Nit | contract, failure | Task wording says `Annotated[int, ...]` while implementation uses `StrictInt` | accepted: `StrictInt` matches the phase 01 review J1 precedent and invalid-type contract tests; task wording left as-is |
+| L16 | Nit | contract, failure | Malformed sunrise/sunset epoch and non-finite offset branches untested | fixed: added to malformed payload cases |
+| L17 | Nit | contract | `test_docs` checked a phrase that already appeared elsewhere | fixed: distinctive partial-today, uncertainty, and IANA sunrise wording assertions |
+| L18 | Nit | contract, failure | Instructions mention the alerts tool before phase 3 registers it | accepted: phase 3 registers `get_weather_alerts` in the same release; wording updated there |
+| L19 | Nit | contract | Daily unit-metadata test fixture mirrors the current/hourly fixture | accepted: separate hardcoded test oracles are intentional |
+| L20 | Nit | failure and retry | Concurrent malformed-cache eviction race can drop a just-written entry | accepted: pre-existing phase 1 cache behavior; worst case is a cache miss, not wrong data |
+| L21 | Nit | failure and retry | No cancellation/overlap test exercises the reused cache path | accepted: reused phase 1 cache path reviewed from installed source; phase 02 adds no cache change |
+| L22 | Nit | scope and composition | Server registration log says weather and geocoding after adding daily | fixed: log wording includes hourly/daily weather and geocoding |
+| L23 | Nit | scope and composition | Daily metadata-mismatch test toggled only two unit keys | fixed: parametrized all daily unit keys plus missing-required-key test |
+| L24 | Nit | scope and composition | Empty `daily.time` tested only via the direct builder | fixed: service-level empty daily response test |

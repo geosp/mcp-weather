@@ -52,17 +52,18 @@ def epoch_to_utc(epoch: object, field: str) -> datetime:
     """Parse a numeric Unix epoch into an aware UTC datetime."""
     if isinstance(epoch, bool) or not isinstance(epoch, (int, float)):
         raise ValueError(f"invalid {field} epoch")
-    return datetime.fromtimestamp(float(epoch), UTC)
+    number = float(epoch)
+    if not math.isfinite(number):
+        raise ValueError(f"invalid {field} epoch")
+    try:
+        return datetime.fromtimestamp(number, UTC)
+    except (OverflowError, OSError, ValueError):
+        raise ValueError(f"invalid {field} epoch") from None
 
 
-def format_provider_date(
-    epoch: object,
-    utc_offset_seconds: float,
-    field: str = "daily.time",
-) -> str:
-    """Return the provider-intended local calendar date for a fixed-offset epoch."""
-    value = epoch_to_utc(epoch, field)
-    return (value + timedelta(seconds=utc_offset_seconds)).date().isoformat()
+def format_fixed_offset_date(value: datetime, utc_offset_seconds: float) -> str:
+    """Return the provider-intended local calendar date for a fixed-offset instant."""
+    return (ensure_utc(value) + timedelta(seconds=utc_offset_seconds)).date().isoformat()
 
 
 def next_local_hour_boundary(now_utc: datetime, tz: ZoneInfo) -> datetime:
