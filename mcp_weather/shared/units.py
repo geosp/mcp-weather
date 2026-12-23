@@ -162,12 +162,26 @@ def validate_provider_units(
 ) -> None:
     """Validate Open-Meteo unit metadata for the requested unit system."""
     expected = _RAW_UNITS[system]
+    required_keys = {
+        "temperature_2m",
+        "apparent_temperature",
+        "precipitation",
+        "rain",
+        "showers",
+        "snowfall",
+        "snow_depth",
+        "wind_speed_10m",
+        "wind_gusts_10m",
+    }
     for section in sections:
         units = data.get(f"{section}_units")
         if not isinstance(units, Mapping):
             raise MalformedProviderPayloadError(f"missing {section}_units metadata")
         for key in _SECTION_KEYS[section]:
             expected_unit = expected[key]
-            actual = units.get(key)
-            if actual != expected_unit:
-                raise MalformedProviderPayloadError(f"unexpected {section} unit metadata for {key}")
+            if key in required_keys or key in units:
+                actual = units.get(key)
+                if actual != expected_unit:
+                    raise MalformedProviderPayloadError(
+                        f"unexpected {section} unit metadata for {key}"
+                    )

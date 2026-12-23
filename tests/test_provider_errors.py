@@ -398,10 +398,24 @@ async def test_read_provider_json_boundary_2_mib_cap() -> None:
         await read_provider_json(response)
 
 
-async def test_geocoding_body_read_client_error_maps_to_fixed_tool_error() -> None:
+async def test_geocoding_body_read_client_error_maps_to_fixed_tool_error(caplog) -> None:
     class FailingContent:
         async def read(self, n: int = -1) -> bytes:
             raise ClientError("SECRET_BODY_READ")
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    response = FakeResponse(status=200)
+    response.content = FailingContent()  # type: ignore[assignment]
+    session = FakeSession(response)
+
+    with request_context("request-geocoding-body"), pytest.raises(ToolError) as excinfo:
+        await make_geocoding_service().geocode_location(session, "Paris")  # type: ignore[arg-type]
+    assert str(excinfo.value) == "Geocoding service unavailable"
+    records = [r for r in caplog.records if r.name == "mcp_weather.geocoding_service"]
+    assert records
+    assert all(r.request_id == "request-geocoding-body" for r in records)
+    assert all("SECRET_BODY_READ" not in r.getMessage() for r in records)
+    assert all("SECRET_BODY_READ" not in repr(r.__dict__) for r in records)
 
     response = FakeResponse(status=200)
     response.content = FailingContent()  # type: ignore[assignment]
@@ -411,3 +425,10 @@ async def test_geocoding_body_read_client_error_maps_to_fixed_tool_error() -> No
         await make_geocoding_service().geocode_location(session, "Paris")  # type: ignore[arg-type]
     assert excinfo.value.__cause__ is None
     assert str(excinfo.value) == "Geocoding service unavailable"
+
+
+async def test_read_provider_json_rejects_unreadable_response_content() -> None:
+    response = FakeResponse(status=200)
+    response.content = None  # type: ignore[assignment]
+    with pytest.raises(MalformedProviderPayloadError):
+        await read_provider_json(response)

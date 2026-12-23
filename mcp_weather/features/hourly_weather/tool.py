@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from mcp_service_kit.utils import inject_docstring, load_instruction
-from pydantic import Field, ValidationError
+from pydantic import Field, StrictInt, ValidationError
 
 from mcp_weather.features.hourly_weather.models import HourlyWeatherRequest, WeatherResponse
 from mcp_weather.shared.correlation import correlation_log, request_context
@@ -27,7 +27,7 @@ def register_tool(mcp: FastMCP, weather_service: WeatherService) -> None:
     @inject_docstring(lambda: load_instruction("instructions.md", __file__))  # type: ignore[untyped-decorator]
     async def get_hourly_weather(
         location: str,
-        hours: Annotated[int, Field(ge=1, le=48)] = 12,
+        hours: Annotated[StrictInt, Field(ge=1, le=48)] = 12,
         units: Literal["metric", "imperial", "auto"] = "metric",
     ) -> WeatherResponse:
         try:

@@ -419,6 +419,9 @@ def test_compat_models_reexports_are_canonical() -> None:
     [
         {"location": "Tallahassee", "hours": 0},
         {"location": "Tallahassee", "hours": 49},
+        {"location": "Tallahassee", "hours": True},
+        {"location": "Tallahassee", "hours": "12"},
+        {"location": "Tallahassee", "hours": 12.0},
         {"location": "Tallahassee", "units": "kelvin"},
     ],
 )

@@ -123,7 +123,7 @@ Verified unit metadata (raw provider values) and canonical display mapping:
 
 Request options: metric `temperature_unit=celsius`, `wind_speed_unit=kmh`,
 `precipitation_unit=mm`; imperial `temperature_unit=fahrenheit`, `wind_speed_unit=mph`,
-`precipitation_unit=inch`. Validate raw provider unit metadata (`°C`/`°F`, `km/h`/`mp/h`,
+`precipitation_unit=inch`. Require provider unit metadata for converted fields and validate requested non-converted metadata (`%`, `°`, UV) when present; validate raw provider unit metadata (`°C`/`°F`, `km/h`/`mp/h`,
 `mm`/`inch`, `cm`/`inch`, `m`/`ft`) against the requested profile before mapping canonical display
 units (`°C`/`°F`, `km/h`/`mph`, `mm`/`in`, `cm`/`in`, `m`/`ft`); provider floats are preserved
 without extra rounding, and a mismatch is malformed provider data (`internal_error`), never

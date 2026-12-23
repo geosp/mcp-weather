@@ -749,3 +749,13 @@ async def test_missing_unit_metadata_key_is_malformed(monkeypatch) -> None:
     wire_weather(monkeypatch, service, payload)
     with pytest.raises(MalformedProviderPayloadError):
         await service.get_weather("Tallahassee")
+
+
+async def test_optional_unit_metadata_absent_with_null_values_is_valid(monkeypatch) -> None:
+    service = make_service()
+    payload = provider_payload()
+    del payload["hourly_units"]["cloud_cover"]  # type: ignore[union-attr]
+    del payload["hourly"]["cloud_cover"]  # type: ignore[union-attr]
+    wire_weather(monkeypatch, service, payload)
+    response = await service.get_weather("Tallahassee")
+    assert all(item.cloud_cover.value is None for item in response.hourly_forecast)

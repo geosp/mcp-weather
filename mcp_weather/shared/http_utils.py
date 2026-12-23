@@ -46,17 +46,7 @@ async def read_provider_json(
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise MalformedProviderPayloadError("provider response is not valid JSON") from None
     else:
-        from aiohttp import ContentTypeError
-
-        try:
-            data = await response.json()
-        except ContentTypeError:
-            raise MalformedProviderPayloadError("provider response is not JSON") from None
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            raise MalformedProviderPayloadError("provider response is not valid JSON") from None
-        serialized = json.dumps(data, separators=(",", ":")).encode()
-        if len(serialized) > max_bytes:
-            raise MalformedProviderPayloadError("provider response exceeded size limit")
+        raise MalformedProviderPayloadError("provider response content is not readable")
 
     if not isinstance(data, dict):
         raise MalformedProviderPayloadError("provider response must be a JSON object")

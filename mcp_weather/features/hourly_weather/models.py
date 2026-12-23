@@ -4,7 +4,7 @@ Models for the Hourly Weather feature
 Defines request and response models for the hourly weather forecast feature.
 """
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from mcp_weather.shared.models import (
     Coordinates,
@@ -28,7 +28,7 @@ class WeatherRequest(LocationRequest):
 class HourlyWeatherRequest(WeatherRequest):
     """Request model for rolling hourly weather data."""
 
-    hours: int = Field(default=12, ge=1, le=48, description="Number of upcoming hours (1-48)")
+    hours: StrictInt = Field(default=12, ge=1, le=48, description="Number of upcoming hours (1-48)")
     units: UnitChoice = Field(
         default="metric", description="Unit system: metric, imperial, or auto"
     )
@@ -77,12 +77,20 @@ class CurrentConditions(BaseModel):
                 "precipitation": {"value": 0.0, "unit": "mm"},
                 "wind": {
                     "speed": 15.3,
+                    "gust_speed": 25.0,
                     "direction_degrees": 245.0,
                     "direction": "WSW",
                     "unit": "km/h",
                 },
                 "weather": "Partly cloudy",
-                "time": "2024-01-15T14:30:00",
+                "weather_code": 2,
+                "time": "2024-01-15T14:30:00-05:00",
+                "is_day": True,
+                "cloud_cover": {"value": 40, "unit": "%"},
+                "uv_index": {"value": 3.2, "unit": "UV index"},
+                "rain": {"value": 0.0, "unit": "mm"},
+                "showers": {"value": 0.0, "unit": "mm"},
+                "snowfall": {"value": 0.0, "unit": "cm"},
             }
         }
     )
@@ -113,12 +121,24 @@ class HourlyForecast(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "time": "2024-01-15T15:00:00",
+                "time": "2024-01-15T15:00:00-05:00",
                 "temperature": {"value": 23.0, "unit": "°C"},
                 "precipitation_probability": {"value": 20, "unit": "%"},
                 "precipitation": {"value": 0.1, "unit": "mm"},
                 "weather": "Partly cloudy",
+                "weather_code": 2,
+                "feels_like": {"value": 22.0, "unit": "°C"},
+                "humidity": {"value": 60, "unit": "%"},
+                "wind_gusts": {"value": 20.0, "unit": "km/h"},
+                "wind_direction": {"degrees": 245.0, "cardinal": "WSW"},
+                "cloud_cover": {"value": 30, "unit": "%"},
+                "uv_index": {"value": 1.0, "unit": "UV index"},
+                "rain": {"value": 0.05, "unit": "mm"},
+                "showers": {"value": 0.02, "unit": "mm"},
+                "snowfall": {"value": 0.0, "unit": "cm"},
+                "snow_depth": {"value": 0.0, "unit": "m"},
                 "wind_speed": {"value": 12.5, "unit": "km/h"},
+                "is_day": True,
             }
         }
     )
@@ -175,24 +195,51 @@ class WeatherResponse(BaseModel):
                     "precipitation": {"value": 0.0, "unit": "mm"},
                     "wind": {
                         "speed": 15.3,
+                        "gust_speed": 25.0,
                         "direction_degrees": 245.0,
                         "direction": "WSW",
                         "unit": "km/h",
                     },
                     "weather": "Partly cloudy",
-                    "time": "2024-01-15T14:30:00",
+                    "weather_code": 2,
+                    "time": "2024-01-15T14:30:00-05:00",
+                    "is_day": True,
+                    "cloud_cover": {"value": 40, "unit": "%"},
+                    "uv_index": {"value": 3.2, "unit": "UV index"},
+                    "rain": {"value": 0.0, "unit": "mm"},
+                    "showers": {"value": 0.0, "unit": "mm"},
+                    "snowfall": {"value": 0.0, "unit": "cm"},
                 },
                 "hourly_forecast": [
                     {
-                        "time": "2024-01-15T15:00:00",
+                        "time": "2024-01-15T15:00:00-05:00",
                         "temperature": {"value": 23.0, "unit": "°C"},
                         "precipitation_probability": {"value": 20, "unit": "%"},
                         "precipitation": {"value": 0.1, "unit": "mm"},
                         "weather": "Partly cloudy",
+                        "weather_code": 2,
+                        "feels_like": {"value": 22.0, "unit": "°C"},
+                        "humidity": {"value": 60, "unit": "%"},
+                        "wind_gusts": {"value": 20.0, "unit": "km/h"},
+                        "wind_direction": {"degrees": 245.0, "cardinal": "WSW"},
+                        "cloud_cover": {"value": 30, "unit": "%"},
+                        "uv_index": {"value": 1.0, "unit": "UV index"},
+                        "rain": {"value": 0.05, "unit": "mm"},
+                        "showers": {"value": 0.02, "unit": "mm"},
+                        "snowfall": {"value": 0.0, "unit": "cm"},
+                        "snow_depth": {"value": 0.0, "unit": "m"},
                         "wind_speed": {"value": 12.5, "unit": "km/h"},
+                        "is_day": True,
                     }
                 ],
                 "data_source": "Open-Meteo API (https://open-meteo.com)",
+                "unit_system": "metric",
+                "requested_hours": 12,
+                "retrieved_at": "2024-01-15T19:30:00Z",
+                "current_age_seconds": 0,
+                "current_source": "Open-Meteo model estimate (not a station observation)",
+                "forecast_source": "Open-Meteo model forecast",
+                "request_id": "example-request-id",
             }
         }
     )
