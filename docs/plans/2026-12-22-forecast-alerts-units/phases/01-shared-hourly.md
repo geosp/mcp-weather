@@ -5,7 +5,7 @@ status: draft
 branch: null
 base: null
 delivers: [R1, R4]
-design_review: { status: changes-requested, rounds: 6, last: 2026-12-22 }
+design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
 approved: null
 ---
@@ -23,9 +23,10 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
 - [ ] 1.1 Add shared unit enum/profiles with canonical display mapping, `auto` resolution (US
   `country_code`/legacy country-name US -> imperial, else metric), timestamp formatting (RFC 3339
   offset/UTC `Z`, fixed-offset daily labels), injected UTC clock, `WindDirection`, and correlation
-  ContextVar/helper (D1, D3, D5). Add optional validated `country_code` on `LocationData` via
-  `LocationInfo`, copy provider mapping, legacy cache compatibility, and legacy timezone "auto"
-  resolution helper (Open-Meteo response `timezone` / NWS `/points` `timeZone`); validate cached
+  ContextVar/helper (D1, D3, D5). Add optional `country_code` normalized to uppercase ISO 3166-1 alpha-2 or `None` on `LocationData` via
+  `LocationInfo`, copy provider mapping, legacy cache compatibility, legacy timezone "auto"
+  resolution helper (Open-Meteo response `timezone` / NWS `/points` `timeZone`), and tzdata
+  dependency/CI check if system tzdata absent; validate cached
   IANA timezone (`LocationInfo` accepts valid IANA or "auto"; invalid IANA normalizes to "auto") and test
   malformed/invalid-IANA cache and `to_dict`/`from_dict` round-trips (D3, D4). Verify: unit mapping (metric/imperial/auto/legacy
   US/non-US/unknown), cache/validation/timezone tests, timestamp formatting, direct-call correlation.
@@ -37,23 +38,28 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   Keep compatibility re-exports canonical. Verify: model/schema/export tests, nullable missing and
   wrong-type time cases; authoritative field inventory matches notes.md#d4; keep legacy `ForecastRequest` unchanged/deprecated (1-7 days) for import
   compatibility while new `DailyWeatherRequest` owns 1-16 days.
-- [ ] 1.3 Update `WeatherService`/shared fetch helper (parameterized `_fetch_weather` in
-  `mcp_weather/weather_service.py` for hourly now and daily in phase 2): request documented current/hourly variables with `forecast_hours=hours+1`, `timeformat=unixtime`,
-  resolved timezone, validated unit options; compute absolute local-hour boundary at/after injected
-  now using corrected local-hour search (convert now to zone, floor local time, add 1 hour if elapsed, then advance minute-by-minute until local minute/second/microsecond zero), validate response IANA timezone generally (legacy
-  "auto" requests timezone=auto), request `forecast_hours=hours+2` bounded buffer (max 50), default `hours=12`, filter epochs >= boundary, serialize with
-  `zoneinfo`; decode JSON outside network exception mapping (`ContentTypeError`) in WeatherService
-  and GeocodingService;
-  missing/non-object `current` or missing/non-list `hourly.time` -> `internal_error`; shorter value
-  arrays -> null; valid short/empty `hourly.time` -> fewer/zero entries; update old empty-forecast
-  expectation; unit metadata validation/mismatch test; current age null for missing/future; remove raw
-  upstream-body and `{e}` exception interpolation logs; use correlated fixed-message logging in
-  WeatherService/GeocodingService; preserve fixed provider `ToolError`/`from None` mapping (R1, R4, D1, D3-D7).
-  Verify: provider tests cover 10:30/10:00/23:30/fractional, US DST fold/skip exact counts and fractional-offset normal conversion (document fixed-offset provider limitation; no exotic fractional-DST exact-hour promise), short/empty hourly time lists, malformed core, 200
-  ContentTypeError in forecast/geocoding, unit mismatch, current-age formula equal/missing/future/
-  fractional, legacy timezone auto, enriched fields, offsets, caplog record/extra sentinel-body and
-  sentinel-exception checks, plus updates to existing exact field-set/`_fetch_weather`/`_build_*`
-  tests.
+- [ ] 1.3 Update `WeatherService`/shared `_fetch_weather` helper in `mcp_weather/weather_service.py`
+  (used by hourly now and daily in phase 2): request documented current/hourly variables with
+  `forecast_hours=hours+2` (bounded buffer ≤50), `timeformat=unixtime`, resolved timezone, validated
+  unit options; compute boundary per D1 (`local = now_utc.astimezone(tz)`, offset, floor local time,
+  candidate UTC, add 1h if candidate < now, then advance minute-by-minute until local minute/second/
+  microsecond zero), validate response IANA timezone generally (legacy "auto" requests
+  timezone=auto), default `hours=12`, filter epochs >= boundary, serialize with `zoneinfo`; read
+  provider body bounded inside network `(ClientError, TimeoutError)` mapping and decode JSON outside
+  it so malformed 200 JSON maps to `internal_error` while body-read/network failures keep fixed
+  provider `ToolError`/`from None` (same decode pattern in `mcp_weather/geocoding_service.py`);
+  non-object top-level/`current`/`hourly` or missing/non-list/wrong-type `hourly.time` ->
+  `internal_error`; shorter value arrays -> null; valid short/empty `hourly.time` -> fewer/zero
+  entries; old empty-forecast test now expects malformed-provider failure; unit metadata
+  validation/mismatch (`%`/`°`/UV when present) -> `internal_error`; current age null for missing/
+  future per formula; remove raw upstream-body and `{e}` exception interpolation logs; use
+  correlated fixed-message logging in WeatherService/GeocodingService (R1, R4, D1, D3-D7). Verify:
+  provider tests cover 10:30/10:00/23:30/fractional, US DST fold/skip exact counts and
+  fractional-offset normal conversion (document fixed-offset provider limitation; no exotic
+  fractional-DST exact-hour promise), short/empty time lists, malformed core fixtures (non-object
+  response/current/hourly and bad time), malformed 200 JSON/body-read ClientError distinction, unit
+  mismatch, current-age formula, legacy timezone auto, enriched fields, offsets, caplog sentinel-body/
+  sentinel-exception checks, plus updates to existing field-set/`_fetch_weather`/`_build_*` tests.
 - [ ] 1.4 Add `hours: Annotated[int, Field(ge=1, le=48)] = 12` and
   `units: Literal["metric", "imperial", "auto"] = "metric"` to `get_hourly_weather`, mirror in new `HourlyWeatherRequest(LocationRequest)` (legacy `ForecastRequest` unchanged), register correlation middleware via
   `WeatherMCPServer.create_middleware()` with outer scope/inner reuse/fallback, add `request_id` to

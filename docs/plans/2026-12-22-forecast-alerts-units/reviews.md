@@ -223,16 +223,16 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-06
 
 | ID | Sev | Lens | Finding | Resolution |
 | --- | --- | --- | --- | --- |
-| K1 | Major | fresh, zoom | D2 grammar associates malformed `/points` 200 with `supported: false`, conflicting with R5/Terms supported null | open |
-| K2 | Major | codebase, zoom | Phase 1 task 1.3 still says `forecast_hours=hours+1` and wall-clock boundary wording; notes live-probe says `hours+1`, conflicting with D1 `hours+2`/UTC formula | open |
-| K3 | Major | codebase, zoom | `/alerts/active` 200 FeatureCollection minimum shape undefined; empty/malformed body could be success empty (false all-clear) | open |
-| K4 | Major | codebase | Moving JSON decode outside network mapping sends body-read TimeoutError/ClientPayloadError to internal_error instead of provider failure; ContentTypeError subclasses ClientError and needs narrow handling | open |
-| K5 | Major | codebase | 2 MiB NWS cap has no streaming/Content-Length enforcement before buffering | open |
-| K6 | Minor | fresh | Summary omits nullable `weather_code` and alert geocoding cache bypass | open |
-| K7 | Minor | fresh, codebase | D4 inventory dense and leaves some field types/nullability implicit | open |
-| K8 | Minor | codebase, zoom | Alert call can make up to three upstream requests (fresh geocoding + two NWS); rollout/D8 count only two NWS requests/egress | open |
-| K9 | Minor | codebase, zoom | Phase 3 task 3.2 still says qualify "the earlier project row" singular; both prior rows required | open |
-| K10 | Minor | codebase | Outbound guard is hardcoded three modules; no scan/coverage assertion for future ClientSession bindings | open |
-| K11 | Minor | zoom | `country_code` accepted format/normalization undefined for US auto detection | open |
-| K12 | Minor | zoom | `tzdata` dependency/CI check deferred to phase 4, but phase 1 needs ZoneInfo/IANA validation | open |
-| K13 | Nit | zoom | Notes D3 unit-validation sentence omits %/°/UV metadata even though D6 says validate when present | open |
+| K1 | Major | fresh, zoom | D2 grammar associates malformed `/points` 200 with `supported: false`, conflicting with R5/Terms supported null | fixed: D2 grammar split unsupported vs unavailable/supported null; Terms/R5 consistent |
+| K2 | Major | codebase, zoom | Phase 1 task 1.3 still says `forecast_hours=hours+1` and wall-clock boundary wording; notes live-probe says `hours+1`, conflicting with D1 `hours+2`/UTC formula | fixed: phase 1 task 1.3 uses forecast_hours=hours+2 and D1 UTC formula; notes live probe buffer wording |
+| K3 | Major | codebase, zoom | `/alerts/active` 200 FeatureCollection minimum shape undefined; empty/malformed body could be success empty (false all-clear) | fixed: Terms/D2/R7/phases define /alerts/active FeatureCollection shape, malformed -> unavailable with null alerts |
+| K4 | Major | codebase | Moving JSON decode outside network mapping sends body-read TimeoutError/ClientPayloadError to internal_error instead of provider failure; ContentTypeError subclasses ClientError and needs narrow handling | fixed: D6/D7 bounded body read inside network mapping; JSON decode outside -> internal_error; ClientError/timeout keep provider failure; phases/notes updated |
+| K5 | Major | codebase | 2 MiB NWS cap has no streaming/Content-Length enforcement before buffering | fixed: D2/notes/phases enforce 2 MiB cap via bounded stream read, oversize -> unavailable, no unbounded buffering |
+| K6 | Minor | fresh | Summary omits nullable `weather_code` and alert geocoding cache bypass | fixed: Summary mentions nullable weather_code and fresh geocoding/cache bypass |
+| K7 | Minor | fresh, codebase | D4 inventory dense and leaves some field types/nullability implicit | accepted/fixed: D4 inventory complete enough; remaining type detail in notes.md#d4 accepted for practical scope |
+| K8 | Minor | codebase, zoom | Alert call can make up to three upstream requests (fresh geocoding + two NWS); rollout/D8 count only two NWS requests/egress | fixed: Summary/D8/Risks/Rollout/notes/phases count up to three uncached upstream requests (fresh geocoding + up to two NWS) |
+| K9 | Minor | codebase, zoom | Phase 3 task 3.2 still says qualify "the earlier project row" singular; both prior rows required | fixed: phase 3 task 3.2 qualifies both earlier provider rows |
+| K10 | Minor | codebase | Outbound guard is hardcoded three modules; no scan/coverage assertion for future ClientSession bindings | accepted/fixed: phase 3 task 3.2 guard coverage scan added; remaining hardening tracked as phase task |
+| K11 | Minor | zoom | `country_code` accepted format/normalization undefined for US auto detection | fixed: Terms/Assumptions/notes/phases normalize country_code uppercase ISO alpha-2 or None with lowercase/invalid tests |
+| K12 | Minor | zoom | `tzdata` dependency/CI check deferred to phase 4, but phase 1 needs ZoneInfo/IANA validation | fixed: phase 1 task 1.1 includes tzdata dependency/CI check; phase 4 verifies |
+| K13 | Nit | zoom | Notes D3 unit-validation sentence omits %/°/UV metadata even though D6 says validate when present | fixed: notes D3 validates %/°/UV metadata when present; plan D6 updated |

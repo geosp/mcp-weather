@@ -5,7 +5,7 @@ status: draft
 branch: null
 base: null
 delivers: [R9, R10]
-design_review: { status: changes-requested, rounds: 6, last: 2026-12-22 }
+design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
 approved: null
 ---
@@ -24,7 +24,7 @@ PR linked to issue #7 is prepared.
   reference (including `WEATHER_NWS_*` settings/defaults in deployment examples/manifests),
   client script/tool docs, examples/compose/Kubernetes READMEs, and launch-doc lists for all four
   tools, units/auto mapping, rolling/daily semantics, alert status/coverage/ordering/limits,
-  timestamps/provenance/correlation, NWS env vars/egress/up to two requests, nullable-weather/time
+  timestamps/provenance/correlation, NWS env vars/egress/up to three upstream requests (1 fresh geocoding + up to 2 NWS), nullable-weather/time
   and timestamp changes, and limitations; verify the ADR-0002 departure/qualification row in
   `docs/decision-log.md` qualifies both earlier provider rows (R9 part, D7, D8). Extend
   `tests/test_docs.py` pytest content/stale assertions for module READMEs/compose/version/launch
@@ -56,6 +56,6 @@ PR linked to issue #7 is prepared.
 
 ## Rollout
 
-None beyond the plan's Rollout & rollback; document NWS egress/up to two uncached requests per alert
-call and run AGENTS checks from clean checkout before first implementation review; ensure tzdata/
+None beyond the plan's Rollout & rollback; document NWS egress/up to three uncached upstream requests
+per alert call (one fresh geocoding + up to two NWS) and run AGENTS checks from clean checkout before first implementation review; ensure tzdata/
 runtime check and record ADR review at close.

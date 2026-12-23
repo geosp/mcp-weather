@@ -5,7 +5,7 @@ status: draft
 branch: null
 base: null
 delivers: [R5, R6, R7, R8]
-design_review: { status: changes-requested, rounds: 6, last: 2026-12-22 }
+design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
 approved: null
 ---
@@ -35,16 +35,15 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   `/alerts/active?point=latitude,longitude` receive `User-Agent`, `Accept: application/geo+json`,
   per-request total/connect timeouts 10s/5s, one overall 15s deadline, and a 2 MiB response cap
   (oversized/malformed/transport/5xx/timeout/cap -> typed `unavailable`, `alerts: null`); only
-  valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type` media type `application/problem+json` ignoring parameters, exact `type`, matching `status`) -> `unsupported`; never cache alerts and bypass geocoding cache (tests assert repeated geocoding/NWS provider calls and unchanged cache); map/preserve fields once without
+  valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type` media type `application/problem+json` ignoring parameters, exact `type`, matching `status`) -> `unsupported`; `/alerts/active` 200 must be object with `features` list, each feature object with object `properties`; empty/missing/non-list/feature/properties malformed -> `unavailable` (never false empty success); never cache alerts and bypass geocoding cache (tests assert repeated geocoding/NWS provider calls and unchanged cache); map/preserve fields once without
   raw geometry/duplicates; sort deterministically by severity/urgency ranks then `id`/provider
   index (known values matched case-insensitively; missing/null/empty/"unknown" variants rank Unknown; other strings after known casefold; output originals); future
   onsets retained; legacy timezone "auto" uses `/points` `timeZone`; add retrieved_at/coverage/request ID, correlated sanitized logs (caplog records/extra), all typed alert results carry request_id (error envelopes omit); two-call different IDs; record ADR-0002 departure/qualification in `docs/decision-log.md`
-  during implementation, qualifying the earlier project row (R5-R8, D2, D5, D7, D8). Verify: fake-session tests cover polygon/non-polygon, future-onset distinct
+  during implementation, qualifying both earlier provider rows (R5-R8, D2, D5, D7, D8). Verify: fake-session tests cover polygon/non-polygon, future-onset distinct
   ends/expires, empty success, unknown/missing classifications, both endpoints headers/timeouts/cap,
   overall deadline, valid InvalidPoint vs gateway/malformed 400/404, oversized response, multi-alert
-  long payload, unsupported/unavailable with nullable timezone, sorting ties, no-cache call
-  count/cache unchanged, log sentinel/extra checks, request IDs, safe sentinel-exception logging, and outbound guard additions for
-  `mcp_weather.weather_alerts_service` and `mcp_weather.features.weather_alerts.tool`.
+  long payload, unsupported/unavailable with nullable timezone, malformed FeatureCollection, sorting ties, no-cache call
+  count/cache unchanged, log sentinel/extra checks, request IDs, safe sentinel-exception logging, and x and `mcp_weather.features.weather_alerts.tool`.
 - [ ] 3.3 Register `get_weather_alerts` tool/service with shared geocoding service; preserve
   location/geocoding `tool_error` behavior, isolate alert outages from forecasts, expose typed
   status/null alerts with `request_id` on all typed alert results including unavailable/unsupported and error envelopes unchanged;

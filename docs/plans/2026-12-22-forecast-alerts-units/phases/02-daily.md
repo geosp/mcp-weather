@@ -5,7 +5,7 @@ status: draft
 branch: null
 base: null
 delivers: [R2, R3]
-design_review: { status: changes-requested, rounds: 6, last: 2026-12-22 }
+design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
 approved: null
 ---
@@ -26,13 +26,13 @@ provenance, correlation, and instructions.
   arrays (R2, R3, D4, D6, D7). Verify: model/schema tests cover fields, nulls, units, exports, and
   shared invalid-location reuse.
 - [ ] 2.2 Add daily retrieval using the shared `_fetch_weather` fetch/validation helper from phase 1
-  in `mcp_weather/weather_service.py` (one helper handles network mapping, malformed 200 decode, unit metadata, sanitized correlation
+  in `mcp_weather/weather_service.py` (one helper handles network mapping, malformed 200 JSON/body-read decode, unit metadata, sanitized correlation
   logs): Open-Meteo `daily` variables, `forecast_days=days`, resolved/injected UTC clock, resolved
   timezone (legacy "auto" from provider response; missing/unparseable -> malformed) and provider-intended `date` label from request-time offset, timeformat
   unixtime, request-time `utc_offset_seconds` for provider date labels, `zoneinfo` sunrise/sunset,
   nulls/short/malformed handling, metadata mismatch (`internal_error`), retrieved-at/provenance/
   request ID (R2, R3, D1, D3, D4, D6, D7). Verify: provider tests cover 1-16 days, units/auto,
-  missing fields, date labels across offsets/DST, short/malformed daily core/ContentTypeError,
+  missing fields, date labels across offsets/DST, short/malformed daily core and malformed 200 JSON/body-read errors,
   mismatch, legacy timezone auto, and errors.
 - [ ] 2.3 Register `get_daily_weather` with exact signature `location: str, days: Annotated[int,
   Field(ge=1, le=16)] = 7, units: Literal["metric", "imperial", "auto"] = "metric"`, wire server/

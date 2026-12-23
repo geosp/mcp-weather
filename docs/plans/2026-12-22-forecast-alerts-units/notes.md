@@ -7,7 +7,7 @@ Live probes on 2026-12-22 against `https://api.open-meteo.com/v1/forecast`:
 - `forecast_hours=13` with `timezone=America/New_York` and `timeformat=unixtime` at about 10:30
   local returned 13 entries starting at the 10:00 local boundary, through 22:00 local. The first
   two hourly epochs were `1797951600` (10:00 EST) and `1797955200` (11:00 EST); current `time` was
-  `1797953400` (10:30 EST). Requesting `hours+1` supplies the current boundary for filtering.
+  `1797953400` (10:30 EST). Requesting the `hours+2` buffer supplies the current boundary plus margin for filtering.
 - `timezone=Asia/Kolkata` returned `utc_offset_seconds=19800`,
   `timezone_abbreviation=GMT+5:30`, and current/hourly epochs at local hour boundaries.
 - `forecast_days=7` and `forecast_days=16` returned 7 and 16 daily records respectively. With
@@ -82,8 +82,10 @@ Live probes on 2026-12-22 against `https://api.weather.gov` with
   For successful geocoding, `/points` 200 valid Feature -> coverage supported; `/points` 400/404
   only with valid NWS Problem Details (`InvalidPoint`/unsupported point) -> `unsupported`; any
   other 400/404 (gateway/proxy/wrong URL/malformed body) or transport/timeout/5xx/malformed ->
-  `unavailable`. After supported coverage, `/alerts/active` 200 valid FeatureCollection -> `success`
-  with list (empty allowed); transport/timeout/non-200/malformed/oversized (>2 MiB) -> `unavailable`.
+  `unavailable`. After supported coverage, `/alerts/active` 200 valid FeatureCollection (JSON object with `features`
+  list, each feature object with object `properties`; empty list allowed) -> `success` with list;
+  empty/non-object/missing-or-non-list features/non-object feature or properties -> `unavailable`;
+   transport/timeout/non-200/malformed/oversized (>2 MiB) -> `unavailable`.
   All non-success states return `alerts: null`. `coverage` always has fixed `provider: "NWS"`,
   fixed `scope: "US National Weather Service active alerts by point (county and forecast zones);
   not exhaustive of all official products"`, `supported: bool | null` (true when `/points` verified
@@ -127,7 +129,7 @@ units (`°C`/`°F`, `km/h`/`mph`, `mm`/`in`, `cm`/`in`, `m`/`ft`); provider floa
 without extra rounding, and a mismatch is malformed provider data (`internal_error`), never
 relabeled. `auto` is explicit: US (`country_code == "US"`, or normalized legacy country name
 "United States"/"United States of America"/"USA") -> imperial, else metric (including unknown
-country). `LocationData` gains optional validated `country_code`; legacy entries without it remain
+country). `LocationData` gains optional `country_code` normalized to uppercase ISO 3166-1 alpha-2 or `None` (trim/lowercase accepted; invalid -> None), validated through `LocationInfo`; legacy entries without it remain
 valid and US country name fallback yields imperial. Forecast/daily request `timezone=auto` when
 cached timezone is missing/"auto" and resolve the response timezone before boundary/serialization;
 alerts use `/points` `timeZone` (nullable when unsupported/unresolved); missing/unparseable forecast
@@ -137,7 +139,7 @@ response timezone -> `internal_error`.
 
 - Shared additions: `UnitChoice`, `UnitSystem`, `WindDirection(degrees: float | None, cardinal: str | None)`;
   existing `Measurement`/`WindData` keep fields, optional `WindData.gust_speed`; `LocationData`
-  adds optional `country_code` validated through `LocationInfo` (timezone valid IANA or "auto").
+  adds optional `country_code` normalized to uppercase ISO alpha-2 or None and validated through `LocationInfo` (timezone valid IANA or "auto").
 - `WeatherResponse` keeps `location`, `country`, `coordinates`, `timezone`, `current_conditions`,
   `hourly_forecast`, `data_source`; adds `unit_system`, `requested_hours: int`, `retrieved_at` UTC,
   `current_age_seconds: int | None`, `current_source`, `forecast_source`, `request_id`.
@@ -189,8 +191,7 @@ Request documented Open-Meteo keys only. Map current/hourly fields to shared mod
 `uv_index` (current and hourly), `weather_code`, `rain`, `showers`, `snowfall`, `snow_depth`
 (hourly only; current request omits it), and `is_day` (provider 0/1 -> bool, null when absent). Add one parameterized
 `_fetch_weather` helper in `mcp_weather/weather_service.py` used by hourly and daily so
-network-error mapping, malformed 200 decode (`await resp.json()`/`ContentTypeError` handled outside
-the network exception block -> `internal_error`), unit metadata validation, and sanitized
+network-error mapping for bounded body read, malformed 200 JSON decode outside the network exception block -> `internal_error`, unit metadata validation, and sanitized
 correlation logs do not drift; apply the same decode fix in `mcp_weather/geocoding_service.py`. Do not
 infer rain/snow/ice from total precipitation/temperature; use provider components. Snow depth is a
 distinct depth measurement in provider metadata units (`m`/`ft`), not liquid-equivalent
@@ -206,8 +207,7 @@ malformed-provider (`internal_error`), never relabeled.
   before any provider/NWS call.
 - Geocoding failures keep `tool_error` (`Location not found` / `Geocoding service unavailable`);
   forecast/geocoding provider failures keep fixed `Weather service unavailable` with `from None`;
-  malformed forecast/geocoding 200 JSON/content-type (`ContentTypeError`/JSON decode) and malformed
-  core data -> `internal_error` in both services; unit-metadata mismatch -> `internal_error`.
+  malformed forecast/geocoding 200 JSON decode and malformed core data -> `internal_error` in both services; network/timeout/body-read `ClientError` keep provider failure mapping; unit-metadata mismatch -> `internal_error`.
 - Alert statuses: only valid `InvalidPoint` Problem Details (HTTP 400/404, `Content-Type:
   application/problem+json`, exact `type`, matching `status`) -> `unsupported`; other 400/404,
   gateway/proxy/malformed, transport/timeout/5xx/oversize (>2 MiB) -> typed `unavailable`;
@@ -225,7 +225,7 @@ malformed-provider (`internal_error`), never relabeled.
 via existing `importlib.metadata.version`/`PackageNotFoundError` fallback as
 `mcp-weather/{version} (https://github.com/geosp/mcp-weather)`). Both endpoints send `User-Agent`/
 `Accept: application/geo+json`, per-request total/connect timeouts 10s/5s, one overall 15s deadline,
-and 2 MiB cap; up to two uncached requests per alert call (zero on validation/geocoding failure, one
+and 2 MiB cap; up to three uncached upstream requests per alert call (zero on validation/geocoding failure, one
 on `/points` failure/invalid-point). Update version to `0.5.0`, relock with `uvx --from uv==0.13.5
 uv lock` (add to root `AGENTS.md` checks if missing), update docs/examples/compose/Kubernetes
 versions, update `WeatherMCPServer.service_description`/server instructions for dynamic bootstrap,
@@ -236,7 +236,7 @@ document NWS egress/load, and leave owner merge/tag/publication. Delivery is a P
 
 Deterministic offline tests use frozen injected clocks (ensure `tzdata` runtime dependency/CI check if system tzdata absent), fixture payloads for Open-Meteo and NWS
 including polygon/non-polygon, multi-alert, future-onset, oversized (>2 MiB), fake aiohttp
-sessions for provider failure paths including malformed 200 `ContentTypeError` in forecast/geocoding,
+sessions for provider failure paths including malformed 200 JSON/body-read errors in forecast/geocoding,
 `caplog.records`/extra sentinel-body and sentinel-exception checks, no-cache call counts, exact
 field-set updates (`tests/test_contract.py:110-118,230`, `tests/test_weather_service.py`,
 `tests/test_provider_errors.py` (all provider-error fixtures)), and outbound guard additions for
