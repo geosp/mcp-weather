@@ -1,9 +1,9 @@
 ---
 phase: 4
 title: Docs, release, live verification, and final review
-status: approved
-branch: null
-base: null
+status: in-progress
+branch: feat/7-docs-release
+base: 4e30eb7760d32ae227c4c03f182527ba2bf6412b
 delivers: [R9, R10]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
