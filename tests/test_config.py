@@ -1,5 +1,4 @@
 import os
-from importlib.metadata import PackageNotFoundError
 
 from mcp_service_kit.server import apply_cli_args_to_environment, create_standard_cli_parser
 
@@ -59,13 +58,9 @@ def test_nws_config_defaults_and_env_overrides(monkeypatch) -> None:
     assert overridden.nws_user_agent == "test-agent/1.0"
 
 
-def test_nws_user_agent_falls_back_without_package_metadata(monkeypatch) -> None:
+def test_nws_user_agent_uses_package_version_fallback(monkeypatch) -> None:
     monkeypatch.delenv("WEATHER_NWS_USER_AGENT", raising=False)
-
-    def missing_version(name: str) -> str:
-        raise PackageNotFoundError(name)
-
-    monkeypatch.setattr("mcp_weather.config.version", missing_version)
+    monkeypatch.setattr("mcp_weather.__version__", "0.0.0")
 
     assert WeatherAPIConfig().nws_user_agent == (
         "mcp-weather/0.0.0 (https://github.com/geosp/mcp-weather)"

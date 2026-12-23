@@ -130,7 +130,7 @@ def _non_empty_id(value: object, field: str) -> str | None:
 def _classification_key(value: str | None, known: Mapping[str, int]) -> tuple[int, str]:
     if value is None:
         return (4, "")
-    normalized = value.strip().casefold()
+    normalized = value.casefold()
     if normalized in ("", "unknown"):
         return (4, "")
     if normalized in known:
@@ -152,8 +152,15 @@ def _alert_sort_key(
 
 def _map_alert(feature: Mapping[str, Any], properties: Mapping[str, Any]) -> WeatherAlert:
     properties_id = _non_empty_id(properties.get("id"), "alert properties.id")
-    feature_id = _non_empty_id(feature.get("id"), "alert feature.id")
-    alert_id = properties_id or feature_id
+    feature_id_value = feature.get("id")
+    feature_id = (
+        feature_id_value if isinstance(feature_id_value, str) and feature_id_value.strip() else None
+    )
+    alert_id: str | None
+    if properties_id is not None:
+        alert_id = properties_id
+    else:
+        alert_id = _non_empty_id(feature_id_value, "alert feature.id")
     if alert_id is None:
         raise MalformedProviderPayloadError("alert is missing id")
 

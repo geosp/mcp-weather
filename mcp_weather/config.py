@@ -5,7 +5,6 @@ Combines the mcp-service-kit configuration classes with the weather-specific
 settings. Each section reads its own environment variables when instantiated.
 """
 
-from importlib.metadata import PackageNotFoundError, version
 from typing import Literal
 
 from mcp_service_kit import BaseServerConfig, RedisCacheConfig
@@ -15,11 +14,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 def _default_nws_user_agent() -> str:
     """Build the default NWS User-Agent from the installed package version."""
-    try:
-        package_version = version("mcp-weather")
-    except PackageNotFoundError:
-        package_version = "0.0.0"
-    return f"mcp-weather/{package_version} (https://github.com/geosp/mcp-weather)"
+    from mcp_weather import __version__
+
+    return f"mcp-weather/{__version__} (https://github.com/geosp/mcp-weather)"
 
 
 class CacheConfig(BaseSettings):

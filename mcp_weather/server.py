@@ -141,8 +141,8 @@ class WeatherMCPServer(BaseMCPServer):
         """Get the description for this MCP service"""
         return (
             "MCP server for weather forecasts, geocoding, and authoritative US National "
-            "Weather Service alerts; use get_weather_alerts for warnings, safety questions, "
-            "and briefings that make alert claims."
+            "Weather Service alerts; use get_weather_alerts for warnings, severe-weather or "
+            "safety questions, and briefings that make alert claims."
         )
 
     @property
@@ -156,8 +156,9 @@ class WeatherMCPServer(BaseMCPServer):
         return (
             "Use get_hourly_weather for current conditions and upcoming hourly forecast, "
             "get_daily_weather for multi-day outlooks, get_weather_alerts for official US NWS "
-            "warnings, watches, advisories, safety questions, and any briefing that makes alert "
-            "claims, and geocode_location to resolve a place name to coordinates and timezone. "
+            "warnings, watches, advisories, severe-weather or safety questions, and any briefing "
+            "that makes alert claims, and geocode_location to resolve a place name to coordinates "
+            "and timezone. "
             "Forecasts contain no alert data and must never justify 'no alerts'. Alert status "
             "is success (alerts list, possibly empty), unavailable (could not check), or "
             "unsupported (no NWS support); only success with an empty alerts list supports "

@@ -137,6 +137,7 @@ def test_alert_instructions_document_status_coverage_and_limits() -> None:
         "5s connect",
         "fresh geocoding",
         "not cached",
+        'must not be used to claim "no alerts"',
     ]:
         assert term in text, term
 
@@ -156,11 +157,16 @@ def test_alert_guidance_in_forecast_and_server_instructions() -> None:
         assert "unavailable" in text, label
         assert "unsupported" in text, label
         assert "no alerts" in text, label
+        assert "warnings" in text, label
+        assert "severe" in text.lower(), label
+        assert "safety" in text, label
+        assert "briefing" in text, label
     assert "success" in server.instructions
     assert "no active alerts" in server.instructions
     description = server.service_description
     assert "get_weather_alerts" in description
-    assert "warnings" in description or "safety" in description
+    for term in ["warnings", "severe", "safety", "briefing"]:
+        assert term in description.lower(), term
 
 
 def test_module_readmes_and_compose_reference_all_features() -> None:

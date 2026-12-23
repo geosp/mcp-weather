@@ -811,7 +811,7 @@ async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
 
 @pytest.mark.parametrize(
     "tool_name",
-    ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
+    ["get_hourly_weather", "get_daily_weather", "geocode_location"],
 )
 async def test_malformed_provider_maps_to_internal_error(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
@@ -821,8 +821,6 @@ async def test_malformed_provider_maps_to_internal_error(
         app = build_app(monkeypatch, weather_error=error)
     elif tool_name == "get_daily_weather":
         app = build_app(monkeypatch, daily_error=error)
-    elif tool_name == "get_weather_alerts":
-        app = build_app(monkeypatch, alerts_error=error)
     else:
         app = build_app(monkeypatch, geocode_error=error)
     arguments = {"location": "Tallahassee"}
@@ -980,11 +978,17 @@ def test_alert_request_model_and_schema_exports() -> None:
     coverage = AlertCoverage(supported=True)
     assert coverage.provider == "NWS"
     assert coverage.scope == ALERT_COVERAGE_SCOPE
+    assert coverage.scope == (
+        "US National Weather Service active alerts by point (county and forecast zones); "
+        "not exhaustive of all official products"
+    )
     assert coverage.office is None
     assert coverage.forecast_zone is None
     assert coverage.county is None
     with pytest.raises(ValidationError):
         AlertCoverage(supported=True, provider="OTHER")  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        AlertCoverage(supported=True, scope="other")  # type: ignore[arg-type]
 
     alert = sample_alert()
     assert alert.id == "alert-1"
@@ -1096,3 +1100,28 @@ async def test_dynamic_inner_alert_tool_logs_reuse_outer_request_id(
     ]
     assert records
     assert all(getattr(record, "request_id", None) == request_id for record in records)
+
+
+async def test_alert_tool_error_logs_are_sanitized(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch, alerts_error=RuntimeError("SECRET_ALERT_TOOL_RUNTIME"))
+    async with Client(app) as client:
+        caplog.clear()
+        result = await client.call_tool(
+            "get_weather_alerts", {"location": "X"}, raise_on_error=False
+        )
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "internal_error"
+    assert "SECRET_ALERT_TOOL_RUNTIME" not in result.structured_content["error"]["message"]
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_weather.features.weather_alerts.tool"
+    ]
+    assert records
+    assert all("SECRET_ALERT_TOOL_RUNTIME" not in record.getMessage() for record in records)
+    assert all("SECRET_ALERT_TOOL_RUNTIME" not in repr(record.__dict__) for record in records)
+    assert all(getattr(record, "request_id", None) for record in records)

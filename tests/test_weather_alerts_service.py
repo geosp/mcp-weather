@@ -9,7 +9,6 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.null import NullStore
-from mcp_service_kit.utils import load_instruction
 
 import mcp_weather.weather_alerts_service as alerts_module
 from mcp_weather.config import AppConfig, WeatherAPIConfig, WeatherServerConfig
@@ -22,6 +21,7 @@ from mcp_weather.geocoding_service import GeocodingService
 from mcp_weather.location_data import LocationData
 from mcp_weather.server import WeatherMCPServer, WeatherMCPService
 from mcp_weather.shared.correlation import request_context
+from mcp_weather.shared.http_utils import MalformedProviderPayloadError
 from mcp_weather.weather_alerts_service import WeatherAlertsService
 
 NOW = datetime(2026, 12, 22, 17, 0, tzinfo=UTC)
@@ -123,6 +123,10 @@ class FakeContent:
     async def read(self, n: int = -1) -> bytes:
         if not self._chunks:
             return b""
+        chunk = self._chunks[0]
+        if n is not None and n >= 0 and len(chunk) > n:
+            self._chunks[0] = chunk[n:]
+            return chunk[:n]
         return self._chunks.pop(0)
 
 
@@ -347,23 +351,72 @@ async def test_alerts_success_maps_fields_preserves_text_and_ignores_geometry(
     assert [alert.id for alert in alerts] == ["feature-only-b", "prop-id-a"]
     extreme, flood = alerts
     assert extreme.id == "feature-only-b"
+    assert extreme.event == "Tornado Warning"
+    assert extreme.severity == "Extreme"
+    assert extreme.urgency == "Immediate"
+    assert extreme.certainty == "Observed"
+    assert extreme.headline == "Headline B"
+    assert extreme.description == "Description B"
+    assert extreme.instruction == "Take shelter now."
+    assert extreme.area_desc == "Area B"
+    assert extreme.status == "Actual"
+    assert extreme.message_type == "Alert"
+    assert extreme.sent == "2026-12-22T12:10:00-05:00"
+    assert extreme.effective == "2026-12-22T12:10:00-05:00"
+    assert extreme.sender_name == "NWS B"
     assert extreme.source_id == "feature-only-b"
     assert extreme.source_url is None
     assert extreme.onset is None and extreme.ends is None
     assert extreme.expires == "2026-12-22T14:00:00-05:00"
     assert flood.id == "prop-id-a"
+    assert flood.event == "Flood Watch"
+    assert flood.severity == "Severe"
+    assert flood.urgency == "Future"
+    assert flood.certainty == "Possible"
+    assert flood.headline == "Headline A"
     assert flood.source_id == "urn:oid:a"
     assert flood.source_url == "https://example.test/alerts/a"
     assert flood.description == long_description
     assert flood.instruction == long_instruction
     assert flood.area_desc == "Area A"
+    assert flood.status == "Actual"
     assert flood.message_type == "Alert"
+    assert flood.sent == "2026-12-22T12:00:00-05:00"
+    assert flood.effective == "2026-12-22T12:05:00-05:00"
     assert flood.sender_name == "NWS A"
     assert flood.onset == "2026-12-23T06:00:00-05:00"
     assert flood.ends == "2026-12-24T06:00:00-05:00"
     assert flood.expires == "2026-12-23T12:00:00-05:00"
     dumped = response.model_dump()
     assert "geometry" not in json.dumps(dumped)
+
+
+async def test_alert_id_and_source_id_precedence_when_both_exist(monkeypatch) -> None:
+    first = alert_feature(
+        properties_id="prop-id",
+        feature_id="feature-id",
+        **{"@id": "urn:prop"},
+    )
+    second = alert_feature(
+        properties_id="prop-id-2",
+        feature_id="feature-id-2",
+        **{"@id": ""},
+    )
+    session = FakeNWSSession(
+        [
+            FakeNWSResponse(payload=points_feature()),
+            FakeNWSResponse(payload=alerts_collection([first, second])),
+        ]
+    )
+    service = make_service(monkeypatch)
+
+    response = await service.get_weather_alerts(session, "Tallahassee")
+
+    assert response.alerts is not None
+    by_id = {alert.id: alert for alert in response.alerts}
+    assert set(by_id) == {"prop-id", "prop-id-2"}
+    assert by_id["prop-id"].source_id == "urn:prop"
+    assert by_id["prop-id-2"].source_id == "feature-id-2"
 
 
 async def test_alerts_empty_success_and_optional_metadata(monkeypatch) -> None:
@@ -406,7 +459,10 @@ async def test_alert_sorting_known_unknown_case_and_ties(monkeypatch) -> None:
     features = [
         alert_feature(properties_id="z", severity="severe", urgency="future"),
         alert_feature(properties_id="a", severity="Severe", urgency="Future"),
+        alert_feature(properties_id="B", severity="Severe", urgency="future"),
+        alert_feature(properties_id="moderate", severity="Moderate", urgency="Expected"),
         alert_feature(properties_id="unknown-sev", severity=None, urgency="Immediate"),
+        alert_feature(properties_id="literal-unknown", severity="UNKNOWN", urgency="Past"),
         alert_feature(properties_id="empty-sev", severity="", urgency=None),
         alert_feature(properties_id="special", severity="Special", urgency="Past"),
         alert_feature(properties_id="dup", severity="Minor", urgency="Past", event="first"),
@@ -428,14 +484,17 @@ async def test_alert_sorting_known_unknown_case_and_ties(monkeypatch) -> None:
     assert [alert.id for alert in ordered] == [
         "extreme",
         "a",
+        "B",
         "z",
+        "moderate",
         "dup",
         "dup",
         "unknown-sev",
+        "literal-unknown",
         "empty-sev",
         "special",
     ]
-    assert [alert.event for alert in ordered[3:5]] == ["first", "second"]
+    assert [alert.event for alert in ordered[5:7]] == ["first", "second"]
 
 
 @pytest.mark.parametrize("http_status", [400, 404])
@@ -695,17 +754,17 @@ async def test_nws_headers_timeouts_urls_and_response_cap(monkeypatch) -> None:
 
     base = alerts_collection([alert_feature(properties_id="big", description="")])
     base_raw = json.dumps(base).encode()
-    filler = "x" * (CAP_BYTES - 1 - len(base_raw))
+    filler = "x" * (CAP_BYTES - len(base_raw))
     fitted = alerts_collection([alert_feature(properties_id="big", description=filler)])
     fitted_raw = json.dumps(fitted).encode()
-    assert len(fitted_raw) == CAP_BYTES - 1
-    near_cap_session = FakeNWSSession(
+    assert len(fitted_raw) == CAP_BYTES
+    exact_cap_session = FakeNWSSession(
         [FakeNWSResponse(payload=points_feature()), FakeNWSResponse(raw=fitted_raw)]
     )
-    near_cap = await service.get_weather_alerts(near_cap_session, "Tallahassee")
-    assert near_cap.status == "success"
-    assert near_cap.alerts is not None
-    assert near_cap.alerts[0].description == filler
+    exact_cap = await service.get_weather_alerts(exact_cap_session, "Tallahassee")
+    assert exact_cap.status == "success"
+    assert exact_cap.alerts is not None
+    assert exact_cap.alerts[0].description == filler
 
     over_filler = "x" * (CAP_BYTES + 1 - len(base_raw))
     over = alerts_collection([alert_feature(properties_id="big", description=over_filler)])
@@ -720,8 +779,15 @@ async def test_nws_headers_timeouts_urls_and_response_cap(monkeypatch) -> None:
     assert oversized.coverage.supported is True
 
 
+def test_nws_request_constants_match_contract() -> None:
+    assert alerts_module.NWS_REQUEST_TOTAL_TIMEOUT == 10.0
+    assert alerts_module.NWS_REQUEST_CONNECT_TIMEOUT == 5.0
+    assert alerts_module.NWS_OVERALL_DEADLINE_SECONDS == 15.0
+    assert alerts_module.NWS_ACCEPT == "application/geo+json"
+
+
 async def test_nws_overall_deadline_returns_unavailable(monkeypatch) -> None:
-    monkeypatch.setattr(alerts_module, "NWS_OVERALL_DEADLINE_SECONDS", 0.05)
+    monkeypatch.setattr(alerts_module, "NWS_OVERALL_DEADLINE_SECONDS", 0.08)
     points_slow = FakeNWSSession([FakeNWSResponse(payload=points_feature(), delay=0.2)])
     service = make_service(monkeypatch)
     points_result = await service.get_weather_alerts(points_slow, "Tallahassee")
@@ -740,6 +806,19 @@ async def test_nws_overall_deadline_returns_unavailable(monkeypatch) -> None:
     assert alerts_result.coverage.supported is True
     assert alerts_result.coverage.office == "TAE"
     assert alerts_result.alerts is None
+
+    cumulative = FakeNWSSession(
+        [
+            FakeNWSResponse(payload=points_feature(), delay=0.05),
+            FakeNWSResponse(payload=alerts_collection([]), delay=0.05),
+        ]
+    )
+    cumulative_result = await make_service(monkeypatch).get_weather_alerts(
+        cumulative, "Tallahassee"
+    )
+    assert cumulative_result.status == "unavailable"
+    assert cumulative_result.coverage.supported is True
+    assert cumulative_result.alerts is None
 
 
 async def test_alerts_bypass_geocoding_cache_and_are_not_cached(monkeypatch) -> None:
@@ -788,11 +867,13 @@ async def test_geocoding_errors_make_no_nws_requests(monkeypatch, geocode_error:
 
 async def test_invalid_location_makes_no_geocoding_or_nws_requests(monkeypatch) -> None:
     session = FakeNWSSession([])
-    service = make_service(monkeypatch)
+    geocode_calls: list[tuple[str, bool]] = []
+    service = make_service(monkeypatch, geocode_calls=geocode_calls)
     for location in ["", "   ", "x" * 101]:
         with pytest.raises(ToolError, match="Invalid location"):
             await service.get_weather_alerts(session, location)
     assert session.calls == []
+    assert geocode_calls == []
 
 
 @pytest.mark.parametrize(
@@ -829,6 +910,102 @@ async def test_upstream_request_counts(
     service = make_service(monkeypatch)
     await service.get_weather_alerts(session, "Tallahassee")
     assert len(session.calls) == expected_count
+
+
+async def test_alerts_failure_keeps_resolved_points_timezone(monkeypatch) -> None:
+    session = FakeNWSSession(
+        [
+            FakeNWSResponse(payload=points_feature(time_zone="America/Chicago")),
+            FakeNWSResponse(status=500),
+        ]
+    )
+    service = make_service(monkeypatch, geocode_result=make_location(timezone="auto"))
+
+    result = await service.get_weather_alerts(session, "Tallahassee")
+
+    assert result.status == "unavailable"
+    assert result.coverage.supported is True
+    assert result.coverage.office == "TAE"
+    assert result.timezone == "America/Chicago"
+
+
+async def test_malformed_geocoding_error_propagates_without_nws_calls(monkeypatch) -> None:
+    session = FakeNWSSession([])
+    service = make_service(
+        monkeypatch, geocode_error=MalformedProviderPayloadError("SECRET_MALFORMED")
+    )
+
+    with pytest.raises(MalformedProviderPayloadError, match="SECRET_MALFORMED"):
+        await service.get_weather_alerts(session, "Tallahassee")
+    assert session.calls == []
+
+
+async def test_alert_tool_malformed_geocoding_maps_to_internal_error(monkeypatch, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    config = AppConfig(server=WeatherServerConfig(transport="stdio", auth_enabled=False))
+    app_service = WeatherMCPService(config)
+    app_service.initialize()
+    assert app_service.alerts_service is not None
+
+    async def fake_geocode(session: object, label: str) -> LocationData:
+        raise MalformedProviderPayloadError("SECRET_GEOCODE_BAD")
+
+    monkeypatch.setattr(
+        app_service.alerts_service.geocoding_service, "geocode_location", fake_geocode
+    )
+    app = WeatherMCPServer(config.server, app_service).create_mcp_app()
+    async with Client(app) as client:
+        caplog.clear()
+        result = await client.call_tool(
+            "get_weather_alerts", {"location": "Tallahassee"}, raise_on_error=False
+        )
+
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "internal_error"
+    assert "SECRET_GEOCODE_BAD" not in result.structured_content["error"]["message"]
+    records = [r for r in caplog.records if r.name == "mcp_weather.features.weather_alerts.tool"]
+    assert records
+    assert all("SECRET_GEOCODE_BAD" not in r.getMessage() for r in records)
+    assert all("SECRET_GEOCODE_BAD" not in repr(r.__dict__) for r in records)
+    assert all(getattr(r, "request_id", None) for r in records)
+
+
+async def test_alert_performs_one_fresh_geocoding_and_two_nws_http_requests(
+    monkeypatch,
+) -> None:
+    geocoding = GeocodingService("https://geocoding.example/search", NullStore())
+    service = WeatherAlertsService(make_api_config(), geocoding, clock=lambda: NOW)
+    session = FakeNWSSession(
+        [
+            FakeNWSResponse(
+                payload={
+                    "results": [
+                        {
+                            "id": 4171584,
+                            "name": "Tallahassee",
+                            "latitude": 30.4383,
+                            "longitude": -84.2807,
+                            "country": "United States",
+                            "country_code": "US",
+                            "timezone": "America/New_York",
+                        }
+                    ]
+                }
+            ),
+            FakeNWSResponse(payload=points_feature()),
+            FakeNWSResponse(payload=alerts_collection([])),
+        ]
+    )
+
+    result = await service.get_weather_alerts(session, "Tallahassee")
+
+    assert result.status == "success"
+    assert len(session.calls) == 3
+    assert session.calls[0]["url"] == "https://geocoding.example/search"
+    assert session.calls[0]["params"]["name"] == "Tallahassee"
+    assert session.calls[1]["url"] == "https://points.example/points/30.4383,-84.2807"
+    assert session.calls[2]["url"] == "https://alerts.example/active"
 
 
 async def test_alert_logs_sanitized_and_correlated(monkeypatch, caplog) -> None:
@@ -882,6 +1059,7 @@ async def test_alert_tool_end_to_end_uses_real_service(monkeypatch) -> None:
         app_service.initialize()
         assert app_service.alerts_service is not None
         assert app_service.geocoding_service is not None
+        assert app_service.alerts_service.geocoding_service is app_service.geocoding_service
 
         async def fake_geocode(session: object, label: str) -> LocationData:
             return make_location()
@@ -919,30 +1097,3 @@ async def test_alert_tool_end_to_end_uses_real_service(monkeypatch) -> None:
                 from jsonschema import validate
 
                 validate(result.structured_content, schema)
-
-
-def test_alert_instruction_doc_requirements() -> None:
-    text = load_instruction(
-        "instructions.md",
-        "mcp_weather/features/weather_alerts/tool.py",
-    )
-    for term in [
-        "get_weather_alerts",
-        "status",
-        "success",
-        "unavailable",
-        "unsupported",
-        "no active alerts",
-        "coverage",
-        "fixed scope",
-        "ends",
-        "expires",
-        "onset",
-        "request_id",
-        'must not be used to claim "no alerts"',
-        "2 MiB",
-        "15s",
-        "10s total",
-        "5s connect",
-    ]:
-        assert term in text, term

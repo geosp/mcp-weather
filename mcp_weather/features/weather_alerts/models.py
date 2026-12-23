@@ -11,7 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from mcp_weather.shared.models import Coordinates, LocationRequest
 
 ALERT_PROVIDER: Literal["NWS"] = "NWS"
-ALERT_COVERAGE_SCOPE = (
+AlertScope = Literal[
+    "US National Weather Service active alerts by point (county and forecast zones); "
+    "not exhaustive of all official products"
+]
+ALERT_COVERAGE_SCOPE: AlertScope = (
     "US National Weather Service active alerts by point (county and forecast zones); "
     "not exhaustive of all official products"
 )
@@ -27,7 +31,9 @@ class AlertCoverage(BaseModel):
     """Alert provider coverage for a resolved location."""
 
     provider: Literal["NWS"] = Field(default="NWS", description="Alert provider")
-    scope: str = Field(default=ALERT_COVERAGE_SCOPE, description="Coverage scope description")
+    scope: AlertScope = Field(
+        default=ALERT_COVERAGE_SCOPE, description="Coverage scope description"
+    )
     supported: bool | None = Field(
         ..., description="True when NWS point support was verified, false for invalid point"
     )
