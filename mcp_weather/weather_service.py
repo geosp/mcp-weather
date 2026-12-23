@@ -537,9 +537,7 @@ class WeatherService:
         profile = unit_profile(unit_system)
         forecast: list[DailyForecast] = []
         for index in range(min(len(parsed_times), days)):
-            degrees = self._array_number(
-                wind_directions, index, "wind_direction_10m_dominant"
-            )
+            degrees = self._array_number(wind_directions, index, "wind_direction_10m_dominant")
             code = self._array_weather_code(codes, index)
             forecast.append(
                 DailyForecast(

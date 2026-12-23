@@ -81,6 +81,7 @@ def test_geocoding_instructions_document_request_id() -> None:
     text = (ROOT / "mcp_weather/features/geocoding/instructions.md").read_text()
     assert "request_id" in text
 
+
 def test_daily_instructions_document_horizon_units_and_limitations() -> None:
     text = (ROOT / "mcp_weather/features/daily_weather/instructions.md").read_text()
     for term in [
@@ -101,6 +102,6 @@ def test_daily_instructions_document_horizon_units_and_limitations() -> None:
         "forecast_source",
         "request_id",
         "Missing measurements are null",
-        "must not be used to claim \"no alerts\"",
+        'must not be used to claim "no alerts"',
     ]:
         assert term in text, term
