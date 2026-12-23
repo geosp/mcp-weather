@@ -15,10 +15,16 @@ from mcp_weather.features.hourly_weather.models import (
 )
 from mcp_weather.location_data import LocationData
 from mcp_weather.server import WeatherMCPServer, WeatherMCPService
-from mcp_weather.shared.models import Coordinates, Measurement, WindData
+from mcp_weather.shared.correlation import get_request_id
+from mcp_weather.shared.models import (
+    Coordinates,
+    Measurement,
+    WindData,
+    WindDirection,
+)
 
 
-def sample_weather_response() -> WeatherResponse:
+def sample_weather_response(request_id: str | None = None) -> WeatherResponse:
     return WeatherResponse(
         location="Tallahassee",
         country="United States",
@@ -29,20 +35,50 @@ def sample_weather_response() -> WeatherResponse:
             feels_like=Measurement(value=21.8, unit="°C"),
             humidity=Measurement(value=65, unit="%"),
             precipitation=Measurement(value=0.0, unit="mm"),
-            wind=WindData(speed=15.3, direction_degrees=245.0, direction="WSW", unit="km/h"),
+            wind=WindData(
+                speed=15.3,
+                gust_speed=25.0,
+                direction_degrees=245.0,
+                direction="WSW",
+                unit="km/h",
+            ),
             weather="Partly cloudy",
-            time="2024-01-15T14:30:00",
+            weather_code=2,
+            time="2024-01-15T14:30:00-05:00",
+            is_day=True,
+            cloud_cover=Measurement(value=40, unit="%"),
+            uv_index=Measurement(value=3.2, unit="UV index"),
+            rain=Measurement(value=0.0, unit="mm"),
+            showers=Measurement(value=0.0, unit="mm"),
+            snowfall=Measurement(value=0.0, unit="cm"),
         ),
         hourly_forecast=[
             HourlyForecast(
-                time="2024-01-15T15:00:00",
+                time="2024-01-15T15:00:00-05:00",
                 temperature=Measurement(value=23.0, unit="°C"),
                 precipitation_probability=Measurement(value=20, unit="%"),
                 precipitation=Measurement(value=0.1, unit="mm"),
                 weather="Partly cloudy",
+                weather_code=2,
+                feels_like=Measurement(value=22.0, unit="°C"),
+                humidity=Measurement(value=60, unit="%"),
+                wind_gusts=Measurement(value=20.0, unit="km/h"),
+                wind_direction=WindDirection(degrees=245.0, cardinal="WSW"),
+                cloud_cover=Measurement(value=30, unit="%"),
+                uv_index=Measurement(value=1.0, unit="UV index"),
+                rain=Measurement(value=0.05, unit="mm"),
+                showers=Measurement(value=0.02, unit="mm"),
+                snowfall=Measurement(value=0.0, unit="cm"),
+                snow_depth=Measurement(value=0.0, unit="m"),
                 wind_speed=Measurement(value=12.5, unit="km/h"),
+                is_day=True,
             )
         ],
+        unit_system="metric",
+        requested_hours=12,
+        retrieved_at="2024-01-15T19:30:00Z",
+        current_age_seconds=0,
+        request_id=request_id or "test-request-id",
     )
 
 
@@ -75,10 +111,16 @@ def build_app(
     assert service.weather_service is not None
     assert service.geocoding_service is not None
 
-    async def fake_weather(location: str) -> WeatherResponse:
+    async def fake_weather(
+        location: str, hours: int = 12, units: str = "metric"
+    ) -> WeatherResponse:
         if weather_error is not None:
             raise weather_error
-        return weather_response if weather_response is not None else sample_weather_response()
+        return (
+            weather_response
+            if weather_response is not None
+            else sample_weather_response(request_id=get_request_id() or "direct")
+        )
 
     async def fake_geocode(session: object, location: str) -> LocationData:
         if geocode_error is not None:
@@ -115,6 +157,13 @@ async def test_eager_server_lists_tools_and_validates_typed_outputs(
             "current_conditions",
             "hourly_forecast",
             "data_source",
+            "unit_system",
+            "requested_hours",
+            "retrieved_at",
+            "current_age_seconds",
+            "current_source",
+            "forecast_source",
+            "request_id",
         }
 
         geocode = await client.call_tool(
@@ -130,6 +179,7 @@ async def test_eager_server_lists_tools_and_validates_typed_outputs(
             "country",
             "coordinates",
             "timezone",
+            "request_id",
         }
         assert set(geocode.structured_content["coordinates"]) == {"latitude", "longitude"}
 
@@ -196,6 +246,7 @@ def test_geocoding_response_model_fields() -> None:
         country="United States",
         coordinates=Coordinates(latitude=30.4383, longitude=-84.2807),
         timezone="America/New_York",
+        request_id="test-request-id",
     )
     assert response.coordinates.latitude == 30.4383
 
@@ -227,7 +278,13 @@ async def test_dynamic_call_tool_supports_geocode_location(monkeypatch: pytest.M
 
     assert result.is_error is False
     assert result.structured_content is not None
-    assert set(result.structured_content) == {"location", "country", "coordinates", "timezone"}
+    assert set(result.structured_content) == {
+        "location",
+        "country",
+        "coordinates",
+        "timezone",
+        "request_id",
+    }
 
 
 @pytest.mark.parametrize(
@@ -354,3 +411,79 @@ def test_compat_models_reexports_are_canonical() -> None:
     assert compat.WindData is shared.WindData
     assert compat.LocationData is CanonicalLocationData
     assert geocoding.GeocodingResponse.model_fields["coordinates"].annotation is shared.Coordinates
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"location": "Tallahassee", "hours": 0},
+        {"location": "Tallahassee", "hours": 49},
+        {"location": "Tallahassee", "units": "kelvin"},
+    ],
+)
+async def test_hourly_schema_rejects_invalid_horizon_or_units(
+    monkeypatch: pytest.MonkeyPatch, arguments: dict[str, object]
+) -> None:
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        result = await client.call_tool("get_hourly_weather", arguments, raise_on_error=False)
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "invalid_arguments"
+
+
+async def test_geocode_request_id_is_present(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        result = await client.call_tool("geocode_location", {"location": "Tallahassee"})
+    assert result.structured_content is not None
+    assert result.structured_content["request_id"]
+
+
+async def test_request_ids_differ_between_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        first = await client.call_tool("get_hourly_weather", {"location": "Tallahassee"})
+        second = await client.call_tool("get_hourly_weather", {"location": "Tallahassee"})
+    assert first.structured_content["request_id"] != second.structured_content["request_id"]
+
+
+async def test_tool_handler_logs_carry_request_id(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        result = await client.call_tool("get_hourly_weather", {"location": "Tallahassee"})
+    assert result.structured_content is not None
+    request_id = result.structured_content["request_id"]
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_weather.features.hourly_weather.tool"
+    ]
+    assert records
+    assert any(getattr(record, "request_id", None) == request_id for record in records)
+
+
+async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
+    monkeypatch: pytest.MonkeyPatch, caplog
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch, tool_discovery="dynamic")
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "call_tool",
+            {"name": "get_hourly_weather", "arguments": {"location": "Tallahassee"}},
+        )
+    assert result.structured_content is not None
+    request_id = result.structured_content["request_id"]
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_weather.features.hourly_weather.tool"
+    ]
+    assert records
+    assert all(getattr(record, "request_id", None) == request_id for record in records)

@@ -51,3 +51,29 @@ def test_client_script_uses_structured_content_and_mcp_default() -> None:
     assert "is_error" in text
     assert 'http://localhost:3000/mcp"' in text
     assert "/mcp/" not in text
+
+
+def test_hourly_instructions_document_rolling_units_and_metadata() -> None:
+    text = (ROOT / "mcp_weather/features/hourly_weather/instructions.md").read_text()
+    for term in [
+        "hours",
+        "1-48",
+        "units",
+        "auto",
+        "unit_system",
+        "requested_hours",
+        "retrieved_at",
+        "current_age_seconds",
+        "request_id",
+        "current_source",
+        "forecast_source",
+        "weather_code",
+        "is_day",
+        "offset-aware",
+    ]:
+        assert term in text, term
+
+
+def test_geocoding_instructions_document_request_id() -> None:
+    text = (ROOT / "mcp_weather/features/geocoding/instructions.md").read_text()
+    assert "request_id" in text

@@ -20,7 +20,7 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
 
 ## Tasks
 
-- [ ] 1.1 Add shared unit enum/profiles with canonical display mapping, `auto` resolution (US
+- [x] 1.1 Add shared unit enum/profiles with canonical display mapping, `auto` resolution (US
   `country_code`/legacy country-name US -> imperial, else metric), timestamp formatting (RFC 3339
   offset/UTC `Z`, fixed-offset daily labels), injected UTC clock, `WindDirection`, and correlation
   ContextVar/helper (D1, D3, D5). Add optional `country_code` normalized to uppercase ISO 3166-1 alpha-2 or `None` on `LocationData` via
@@ -30,7 +30,7 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   IANA timezone (`LocationInfo` accepts valid IANA or "auto"; invalid IANA normalizes to "auto") and test
   malformed/invalid-IANA cache and `to_dict`/`from_dict` round-trips (D3, D4). Verify: unit mapping (metric/imperial/auto/legacy
   US/non-US/unknown), cache/validation/timezone tests, timestamp formatting, direct-call correlation.
-- [ ] 1.2 Extend current/hourly/response models additively: `weather_code`, `is_day`, current/
+- [x] 1.2 Extend current/hourly/response models additively: `weather_code`, `is_day`, current/
   hourly `uv_index`, cloud cover, feels-like/humidity, wind direction/gusts, rain/showers/snowfall/
   snow-depth, `unit_system`, pinned `requested_hours`, `retrieved_at`, `current_age_seconds` formula
   fixed provenance strings (`current_source`, `forecast_source`), and `request_id`; new `HourlyWeatherRequest(LocationRequest)` owns `hours` 1-48 default 12/`units` while legacy `ForecastRequest` remains unchanged/deprecated; make missing
@@ -38,7 +38,7 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   Keep compatibility re-exports canonical. Verify: model/schema/export tests, nullable missing and
   wrong-type time cases; authoritative field inventory matches notes.md#d4; keep legacy `ForecastRequest` unchanged/deprecated (1-7 days) for import
   compatibility while new `DailyWeatherRequest` owns 1-16 days.
-- [ ] 1.3 Update `WeatherService`/shared `_fetch_weather` helper in `mcp_weather/weather_service.py`
+- [x] 1.3 Update `WeatherService`/shared `_fetch_weather` helper in `mcp_weather/weather_service.py`
   (used by hourly now and daily in phase 2): request documented current/hourly variables with
   `forecast_hours=hours+2` (bounded buffer ≤50), `timeformat=unixtime`, resolved timezone, validated
   unit options; compute boundary per D1 (`local = now_utc.astimezone(tz)`, offset, floor local time,
@@ -60,7 +60,7 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   response/current/hourly and bad time), malformed 200 JSON/body-read ClientError distinction, unit
   mismatch, current-age formula, legacy timezone auto, enriched fields, offsets, caplog sentinel-body/
   sentinel-exception checks, plus updates to existing field-set/`_fetch_weather`/`_build_*` tests.
-- [ ] 1.4 Add `hours: Annotated[int, Field(ge=1, le=48)] = 12` and
+- [x] 1.4 Add `hours: Annotated[int, Field(ge=1, le=48)] = 12` and
   `units: Literal["metric", "imperial", "auto"] = "metric"` to `get_hourly_weather`, mirror in new `HourlyWeatherRequest(LocationRequest)` (legacy `ForecastRequest` unchanged), register correlation middleware via
   `WeatherMCPServer.create_middleware()` with outer scope/inner reuse/fallback, add `request_id` to
   geocoding success response, edit `mcp_weather/features/geocoding/instructions.md` for request_id,
@@ -69,7 +69,7 @@ timestamps, provenance, correlation, safe logs, and offline tests/instructions.
   existing error envelopes unchanged/no `request_id`, request IDs differ per call and dynamic inner
   reuses outer ID, tool-handler caplog records correlate, and geocoding instructions document
   `request_id`.
-- [ ] 1.5 Update `features/hourly_weather/instructions.md` for `hours` default 12/`units`/`auto`,
+- [x] 1.5 Update `features/hourly_weather/instructions.md` for `hours` default 12/`units`/`auto`,
   rolling upcoming horizon, offset-aware timestamps, model-derived current conditions, provenance,
   null/missing behavior, and native interval semantics; keep existing guidance concise (R9 part).
   Verify: update README structure if needed; existing `tests/test_docs.py` `LAUNCH_DOCS` path

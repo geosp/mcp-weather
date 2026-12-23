@@ -13,6 +13,8 @@ from key_value.aio.protocols import AsyncKeyValue
 from pydantic import ValidationError
 
 from mcp_weather.location_data import LocationData
+from mcp_weather.shared.correlation import correlation_log, request_context
+from mcp_weather.shared.http_utils import MalformedProviderPayloadError, read_provider_json
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +125,11 @@ class GeocodingService:
         # HTTP client timeout configuration
         self.timeout = ClientTimeout(total=30, connect=10)
 
-        logger.info(f"Initialized GeocodingService with geocoding URL: {self.geocoding_url}")
+        correlation_log(
+            logger,
+            logging.INFO,
+            f"Initialized GeocodingService with geocoding URL: {self.geocoding_url}",
+        )
 
     def _parse_location(self, location: str) -> tuple[str, str | None, str | None]:
         """
@@ -181,8 +187,11 @@ class GeocodingService:
                 country = ", ".join(parts[2:])
 
         # Log the parsed components for debugging
-        logger.info(
-            f"Parsed location '{location}' into city='{city}', state='{state}', country='{country}'"
+        correlation_log(
+            logger,
+            logging.INFO,
+            f"Parsed location '{location}' into city='{city}', "
+            f"state='{state}', country='{country}'",
         )
 
         return city, state, country
@@ -221,26 +230,32 @@ class GeocodingService:
             "format": "json",
         }
 
-        logger.info(f"Geocoding query: {params['name']}")
+        correlation_log(logger, logging.INFO, f"Geocoding query: {params['name']}")
 
         try:
             async with session.get(self.geocoding_url, params=params, timeout=self.timeout) as resp:
                 if resp.status != 200:
-                    text = await resp.text()
-                    logger.error(
-                        f"Geocoding API error: HTTP {resp.status}", extra={"response": text[:200]}
+                    correlation_log(
+                        logger,
+                        logging.ERROR,
+                        f"Geocoding API error: HTTP {resp.status}",
+                        status=resp.status,
                     )
                     raise ToolError("Geocoding service unavailable")
 
-                data = await resp.json()
+                data = await read_provider_json(resp)
                 results = data.get("results")
+                if results is not None and not isinstance(results, list):
+                    raise MalformedProviderPayloadError("geocoding results must be a list")
 
                 if not results:
-                    logger.warning(f"Location not found: {location}")
+                    correlation_log(logger, logging.WARNING, "Location not found")
                     raise ToolError("Location not found")
 
                 # Log raw API response for debugging
-                logger.debug(f"Geocoding API returned {len(results)} results")
+                correlation_log(
+                    logger, logging.DEBUG, f"Geocoding API returned {len(results)} results"
+                )
 
                 # Get parsed components
                 city, state, country = self._parse_location(location)
@@ -251,15 +266,21 @@ class GeocodingService:
                 # Debug log all results for better debugging
                 for i, r in enumerate(results):
                     admin1 = r.get("admin1", "")  # State/Province
-                    logger.info(
+                    correlation_log(
+                        logger,
+                        logging.INFO,
                         f"Result {i + 1}: {r.get('name')}, {admin1}, "
                         f"{r.get('country')} "
-                        f"({r.get('latitude')}, {r.get('longitude')})"
+                        f"({r.get('latitude')}, {r.get('longitude')})",
                     )
 
                 # Case 1: US location with state specified
                 if state and country and "united states" in country.lower():
-                    logger.info(f"Filtering results for US city='{city}', state='{state}'")
+                    correlation_log(
+                        logger,
+                        logging.INFO,
+                        f"Filtering results for US city='{city}', state='{state}'",
+                    )
 
                     # Get full state name regardless of whether state is abbreviation or full name
                     if state.upper() in self.US_STATES:
@@ -271,8 +292,10 @@ class GeocodingService:
                         state_abbr = self.US_STATES_REVERSE.get(state_lower, state)
                         state_full = self.US_STATES.get(state_abbr, state)
 
-                    logger.info(
-                        f"Processed state: abbreviation='{state_abbr}', full name='{state_full}'"
+                    correlation_log(
+                        logger,
+                        logging.INFO,
+                        f"Processed state: abbreviation='{state_abbr}', full name='{state_full}'",
                     )
 
                     # First priority: Exact city name + exact state match
@@ -290,16 +313,20 @@ class GeocodingService:
                                 or state.lower() in r_admin1
                             )
                         ):
-                            logger.info(
-                                f"Found exact US state match: {r.get('name')}, {r.get('admin1')}"
+                            correlation_log(
+                                logger,
+                                logging.INFO,
+                                f"Found exact US state match: {r.get('name')}, {r.get('admin1')}",
                             )
                             filtered_results.append(r)
                             break  # Use the first exact match
 
                 # Case 2: International location with country specified
                 elif country:
-                    logger.info(
-                        f"Filtering results for international city='{city}', country='{country}'"
+                    correlation_log(
+                        logger,
+                        logging.INFO,
+                        f"Filtering results for international city='{city}', country='{country}'",
                     )
 
                     # Handle US country variations specially
@@ -329,7 +356,9 @@ class GeocodingService:
                             )
 
                         if r_city == city.lower() and country_match:
-                            logger.info(
+                            correlation_log(
+                                logger,
+                                logging.INFO,
                                 "Found exact international match: %s, %s",
                                 r.get("name"),
                                 r.get("country"),
@@ -351,22 +380,28 @@ class GeocodingService:
                                 )
 
                             if country_match:
-                                logger.info(
-                                    f"Found country match: {r.get('name')}, {r.get('country')}"
+                                correlation_log(
+                                    logger,
+                                    logging.INFO,
+                                    f"Found country match: {r.get('name')}, {r.get('country')}",
                                 )
                                 filtered_results.append(r)
 
                 # If we found matches, use the first filtered result
                 # Otherwise use the first API result
                 if filtered_results:
-                    logger.info(
+                    correlation_log(
+                        logger,
+                        logging.INFO,
                         "Using filtered result: %s, %s",
                         filtered_results[0].get("name"),
                         filtered_results[0].get("country"),
                     )
                     result = filtered_results[0]
                 else:
-                    logger.info(
+                    correlation_log(
+                        logger,
+                        logging.INFO,
                         "No filtered matches, using first result: %s, %s",
                         results[0].get("name"),
                         results[0].get("country"),
@@ -378,66 +413,79 @@ class GeocodingService:
                     longitude=result["longitude"],
                     name=result["name"],
                     country=result.get("country", ""),
+                    country_code=result.get("country_code"),
                     timezone=result.get("timezone", "auto"),
                 )
 
-                logger.info(
-                    f"Geocoded {location} -> {location_data.name}, "
-                    f"{location_data.country} ({location_data.latitude}, {location_data.longitude})"
+                correlation_log(
+                    logger,
+                    logging.INFO,
+                    f"Geocoded {location} -> {location_data.name}, {location_data.country} "
+                    f"({location_data.latitude}, {location_data.longitude})",
                 )
 
                 return location_data
 
         except ToolError:
             raise
-        except (ClientError, TimeoutError) as e:
-            logger.error(f"Geocoding network error: {e}")
+        except MalformedProviderPayloadError:
+            raise
+        except (ClientError, TimeoutError) as exc:
+            correlation_log(
+                logger,
+                logging.ERROR,
+                "Geocoding provider request failed",
+                error_type=type(exc).__name__,
+            )
             raise ToolError("Geocoding service unavailable") from None
-        except Exception as e:
-            logger.error(f"Geocoding unexpected error: {e}")
+        except Exception as exc:
+            correlation_log(
+                logger,
+                logging.ERROR,
+                "Geocoding unexpected error",
+                error_type=type(exc).__name__,
+            )
             raise
 
-    async def get_location_coordinates(self, session: ClientSession, location: str) -> LocationData:
+    async def get_location_coordinates(
+        self,
+        session: ClientSession,
+        location: str,
+        *,
+        use_cache: bool = True,
+    ) -> LocationData:
         """
-        Get coordinates for a location, using cache if available
+        Get coordinates for a location, using cache when requested.
 
-        This is the main public method that should be called by consumers:
-        1. Check if location is cached
-        2. If not, geocode it and cache the result
-        3. Return LocationData with coordinates
-
-        Args:
-            session: aiohttp client session
-            location: Location name to geocode
-
-        Returns:
-            LocationData with coordinates and metadata
-
-        Raises:
-            ValueError: If location is invalid
-            ToolError: If geocoding fails
+        Set use_cache=False to bypass the geocoding cache (neither read nor written),
+        used by callers that need freshness independent of the cache TTL.
         """
-        # Normalize so "Paris, France" and "paris,france" share a cache entry
-        cache_key = location.lower().replace(" ", "")
+        with request_context():
+            cache_key = location.lower().replace(" ", "")
 
-        # Check cache for coordinates
-        cached = await self.cache.get(cache_key)
+            if use_cache:
+                cached = await self.cache.get(cache_key)
+                if cached is not None:
+                    try:
+                        cached_data = LocationData.from_dict(cached)
+                    except (KeyError, TypeError, ValueError, ValidationError) as exc:
+                        correlation_log(
+                            logger,
+                            logging.WARNING,
+                            "Ignoring malformed cached coordinates",
+                            error_type=type(exc).__name__,
+                        )
+                        await self.cache.delete(cache_key)
+                    else:
+                        correlation_log(
+                            logger, logging.INFO, f"Using cached coordinates for {location}"
+                        )
+                        return cached_data
 
-        if cached is not None:
-            try:
-                cached_data = LocationData.from_dict(cached)
-            except (KeyError, TypeError, ValueError, ValidationError) as e:
-                logger.warning(f"Ignoring malformed cached coordinates for {location}: {e}")
-                await self.cache.delete(cache_key)
-            else:
-                logger.info(f"Using cached coordinates for {location}")
-                return cached_data
+            correlation_log(logger, logging.INFO, f"Cache miss, geocoding {location}")
+            location_data = await self.geocode_location(session, location)
 
-        # Geocode the location
-        logger.info(f"Cache miss, geocoding {location}")
-        location_data = await self.geocode_location(session, location)
+            if use_cache:
+                await self.cache.put(cache_key, location_data.to_dict())
 
-        # Cache the result as a dictionary
-        await self.cache.put(cache_key, location_data.to_dict())
-
-        return location_data
+            return location_data

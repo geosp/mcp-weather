@@ -127,3 +127,78 @@ async def test_legacy_cache_dict_is_read_as_cache_hit(monkeypatch) -> None:
     assert result.name == "Paris"
     assert result.latitude == 48.85
     assert result.cached_at is not None
+
+
+def test_location_data_round_trip_preserves_country_code() -> None:
+    location = LocationData(
+        latitude=48.85,
+        longitude=2.35,
+        name="Paris",
+        country="France",
+        country_code=" fr ",
+        timezone="Europe/Paris",
+    )
+    assert location.country_code == "FR"
+    data = location.to_dict()
+    assert data["country_code"] == "FR"
+    restored = LocationData.from_dict(data)
+    assert restored.country_code == "FR"
+
+
+def test_location_data_normalizes_invalid_country_code_and_timezone() -> None:
+    location = LocationData(
+        latitude=48.85,
+        longitude=2.35,
+        name="Paris",
+        country_code="not-a-code",
+        timezone="Not/A_Zone",
+    )
+    assert location.country_code is None
+    assert location.timezone == "auto"
+
+
+async def test_geocoding_cache_bypass_does_not_read_or_write(monkeypatch) -> None:
+    store = MemoryStore()
+    service = GeocodingService("https://example.invalid/search", store)
+    await store.put(
+        "paris",
+        LocationData(latitude=1.0, longitude=2.0, name="Cached", timezone="Europe/Paris").to_dict(),
+    )
+    calls: list[str] = []
+
+    async def fake_geocode(session: object, label: str) -> LocationData:
+        calls.append(label)
+        return LocationData(
+            latitude=48.85, longitude=2.35, name="Paris", country="France", timezone="Europe/Paris"
+        )
+
+    monkeypatch.setattr(service, "geocode_location", fake_geocode)
+
+    first = await service.get_location_coordinates(object(), "Paris", use_cache=False)  # type: ignore[arg-type]
+    second = await service.get_location_coordinates(object(), "Paris", use_cache=False)  # type: ignore[arg-type]
+
+    assert first.name == "Paris" and second.name == "Paris"
+    assert calls == ["Paris", "Paris"]
+    assert (await store.get("paris"))["name"] == "Cached"
+
+
+async def test_invalid_iana_cached_timezone_normalizes_to_auto(monkeypatch) -> None:
+    store = MemoryStore()
+    service = GeocodingService("https://example.invalid/search", store)
+    await store.put(
+        "paris",
+        {
+            "latitude": 48.85,
+            "longitude": 2.35,
+            "name": "Paris",
+            "timezone": "Not/A_Zone",
+        },
+    )
+
+    async def fail_geocode(session: object, location: str) -> LocationData:
+        raise AssertionError("cache record with invalid IANA should be normalized, not evicted")
+
+    monkeypatch.setattr(service, "geocode_location", fail_geocode)
+    result = await service.get_location_coordinates(object(), "Paris")  # type: ignore[arg-type]
+    assert result.name == "Paris"
+    assert result.timezone == "auto"

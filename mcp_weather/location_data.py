@@ -23,12 +23,14 @@ class LocationData:
         country: str = "",
         timezone: str = "auto",
         cached_at: datetime | None = None,
+        country_code: str | None = None,
     ):
         if cached_at is not None and not isinstance(cached_at, datetime):
             raise TypeError("cached_at must be a datetime")
         location = LocationInfo(
             name=name,
             country=country,
+            country_code=country_code,
             coordinates=Coordinates(latitude=latitude, longitude=longitude),
             timezone=timezone,
         )
@@ -36,6 +38,7 @@ class LocationData:
         self.longitude = location.coordinates.longitude
         self.name = location.name
         self.country = location.country
+        self.country_code = location.country_code
         self.timezone = location.timezone
         self.cached_at = cached_at or datetime.now()
 
@@ -46,6 +49,7 @@ class LocationData:
             "longitude": self.longitude,
             "name": self.name,
             "country": self.country,
+            "country_code": self.country_code,
             "timezone": self.timezone,
             "cached_at": self.cached_at.isoformat(),
         }
@@ -65,6 +69,7 @@ class LocationData:
             longitude=data["longitude"],
             name=data["name"],
             country=data.get("country", ""),
+            country_code=data.get("country_code"),
             timezone=data.get("timezone", "auto"),
             cached_at=cached_at,
         )
