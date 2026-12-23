@@ -55,6 +55,16 @@ def epoch_to_utc(epoch: object, field: str) -> datetime:
     return datetime.fromtimestamp(float(epoch), UTC)
 
 
+def format_provider_date(
+    epoch: object,
+    utc_offset_seconds: float,
+    field: str = "daily.time",
+) -> str:
+    """Return the provider-intended local calendar date for a fixed-offset epoch."""
+    value = epoch_to_utc(epoch, field)
+    return (value + timedelta(seconds=utc_offset_seconds)).date().isoformat()
+
+
 def next_local_hour_boundary(now_utc: datetime, tz: ZoneInfo) -> datetime:
     """Return the smallest absolute local-hour boundary at or after now_utc."""
     now = ensure_utc(now_utc)

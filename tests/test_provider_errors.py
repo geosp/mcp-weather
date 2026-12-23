@@ -91,6 +91,7 @@ async def test_weather_non_200_returns_fixed_tool_error_without_body(caplog) -> 
             session,
             30.0,
             -84.0,  # type: ignore[arg-type]
+            hours=12,
         )
 
     assert excinfo.value.__cause__ is None
@@ -109,7 +110,7 @@ async def test_weather_provider_error_returns_fixed_tool_error_without_cause(
     session = FakeSession(error=error)
 
     with pytest.raises(ToolError) as excinfo:
-        await make_weather_service()._fetch_weather(session, 30.0, -84.0)  # type: ignore[arg-type]
+        await make_weather_service()._fetch_weather(session, 30.0, -84.0, hours=12)  # type: ignore[arg-type]
 
     assert excinfo.value.__cause__ is None
     assert str(excinfo.value) == "Weather service unavailable"
@@ -119,7 +120,7 @@ async def test_weather_unexpected_error_propagates() -> None:
     session = FakeSession(error=RuntimeError("SECRET_RUNTIME"))
 
     with pytest.raises(RuntimeError, match="SECRET_RUNTIME"):
-        await make_weather_service()._fetch_weather(session, 30.0, -84.0)  # type: ignore[arg-type]
+        await make_weather_service()._fetch_weather(session, 30.0, -84.0, hours=12)  # type: ignore[arg-type]
 
 
 async def test_geocoding_non_200_returns_fixed_tool_error_without_body() -> None:
@@ -304,8 +305,31 @@ async def test_weather_malformed_200_json_maps_to_malformed_payload(caplog) -> N
             session,
             30.0,
             -84.0,  # type: ignore[arg-type]
+            hours=12,
         )
     assert "SECRET_BAD_JSON" not in caplog.text
+
+
+async def test_weather_daily_malformed_200_json_maps_to_malformed_payload() -> None:
+    session = FakeSession(FakeResponse(status=200, raw=b"SECRET_BAD_JSON"))
+    with pytest.raises(MalformedProviderPayloadError):
+        await make_weather_service()._fetch_weather(session, 30.0, -84.0, days=3)  # type: ignore[arg-type]
+
+
+async def test_weather_daily_body_read_client_error_maps_to_fixed_tool_error() -> None:
+    class FailingContent:
+        async def read(self, n: int = -1) -> bytes:
+            raise ClientError("SECRET_BODY_READ")
+
+    response = FakeResponse(status=200)
+    response.content = FailingContent()  # type: ignore[assignment]
+    session = FakeSession(response)
+
+    with pytest.raises(ToolError) as excinfo:
+        await make_weather_service()._fetch_weather(session, 30.0, -84.0, days=3)  # type: ignore[arg-type]
+
+    assert excinfo.value.__cause__ is None
+    assert str(excinfo.value) == "Weather service unavailable"
 
 
 async def test_geocoding_malformed_200_json_maps_to_malformed_payload() -> None:
@@ -323,6 +347,7 @@ async def test_provider_errors_log_correlation_without_exception_text(caplog) ->
             session,
             30.0,
             -84.0,  # type: ignore[arg-type]
+            hours=12,
         )
 
     records = [record for record in caplog.records if record.name == "mcp_weather.weather_service"]
@@ -342,7 +367,7 @@ async def test_weather_body_read_client_error_maps_to_fixed_tool_error() -> None
     session = FakeSession(response)
 
     with pytest.raises(ToolError) as excinfo:
-        await make_weather_service()._fetch_weather(session, 30.0, -84.0)  # type: ignore[arg-type]
+        await make_weather_service()._fetch_weather(session, 30.0, -84.0, hours=12)  # type: ignore[arg-type]
 
     assert excinfo.value.__cause__ is None
     assert str(excinfo.value) == "Weather service unavailable"

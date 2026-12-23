@@ -11,6 +11,7 @@ LAUNCH_DOCS = [
     "examples/kubernetes/manifests/README.md",
     "examples/kubernetes/manifests/mcp-dynamic/README.md",
     "mcp_weather/features/hourly_weather/instructions.md",
+    "mcp_weather/features/daily_weather/instructions.md",
     "mcp_weather/features/geocoding/instructions.md",
 ]
 
@@ -79,3 +80,27 @@ def test_hourly_instructions_document_rolling_units_and_metadata() -> None:
 def test_geocoding_instructions_document_request_id() -> None:
     text = (ROOT / "mcp_weather/features/geocoding/instructions.md").read_text()
     assert "request_id" in text
+
+def test_daily_instructions_document_horizon_units_and_limitations() -> None:
+    text = (ROOT / "mcp_weather/features/daily_weather/instructions.md").read_text()
+    for term in [
+        "1-16",
+        "default 7",
+        "including today",
+        "most severe",
+        "official alert",
+        "precipitation_probability_max",
+        "maximum hourly precipitation probability",
+        "not the probability of precipitation at any time during the entire day",
+        "fixed UTC offset",
+        "daylight-saving",
+        "provider's intended calendar dates",
+        "IANA timezone",
+        "requested_days",
+        "unit_system",
+        "forecast_source",
+        "request_id",
+        "Missing measurements are null",
+        "must not be used to claim \"no alerts\"",
+    ]:
+        assert term in text, term

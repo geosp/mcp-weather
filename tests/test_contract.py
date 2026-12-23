@@ -7,6 +7,11 @@ from jsonschema import validate
 from pydantic import BaseModel, ValidationError
 
 from mcp_weather.config import AppConfig, WeatherServerConfig
+from mcp_weather.features.daily_weather.models import (
+    DailyForecast,
+    DailyWeatherRequest,
+    DailyWeatherResponse,
+)
 from mcp_weather.features.geocoding.models import GeocodingResponse
 from mcp_weather.features.hourly_weather.models import (
     CurrentConditions,
@@ -19,7 +24,10 @@ from mcp_weather.shared.correlation import get_request_id
 from mcp_weather.shared.http_utils import MalformedProviderPayloadError
 from mcp_weather.shared.models import (
     Coordinates,
+    LocationRequest,
     Measurement,
+    UnitChoice,
+    UnitSystem,
     WindData,
     WindDirection,
 )
@@ -83,6 +91,39 @@ def sample_weather_response(request_id: str | None = None) -> WeatherResponse:
     )
 
 
+def sample_daily_response(request_id: str | None = None) -> DailyWeatherResponse:
+    return DailyWeatherResponse(
+        location="Tallahassee",
+        country="United States",
+        coordinates=Coordinates(latitude=30.4383, longitude=-84.2807),
+        timezone="America/New_York",
+        requested_days=7,
+        unit_system="metric",
+        retrieved_at="2024-01-15T19:30:00Z",
+        forecast_source="Open-Meteo model forecast",
+        request_id=request_id or "test-request-id",
+        daily_forecast=[
+            DailyForecast(
+                date="2024-01-15",
+                weather="Partly cloudy",
+                weather_code=2,
+                temperature_max=Measurement(value=24.0, unit="°C"),
+                temperature_min=Measurement(value=14.0, unit="°C"),
+                feels_like_max=Measurement(value=23.5, unit="°C"),
+                feels_like_min=Measurement(value=13.0, unit="°C"),
+                precipitation_probability_max=Measurement(value=20, unit="%"),
+                precipitation_total=Measurement(value=0.4, unit="mm"),
+                wind_speed_max=Measurement(value=18.0, unit="km/h"),
+                wind_gusts_max=Measurement(value=30.0, unit="km/h"),
+                wind_direction=WindDirection(degrees=245.0, cardinal="WSW"),
+                sunrise="2024-01-15T07:30:00-05:00",
+                sunset="2024-01-15T17:45:00-05:00",
+                uv_index_max=Measurement(value=4.5, unit="UV index"),
+            )
+        ],
+    )
+
+
 def sample_location_data() -> LocationData:
     return LocationData(
         latitude=30.4383,
@@ -98,8 +139,10 @@ def build_app(
     *,
     tool_discovery: str = "eager",
     weather_error: Exception | None = None,
+    daily_error: Exception | None = None,
     geocode_error: Exception | None = None,
     weather_response: WeatherResponse | None = None,
+    daily_response: DailyWeatherResponse | None = None,
     location_data: LocationData | None = None,
 ):
     config = AppConfig(
@@ -123,12 +166,24 @@ def build_app(
             else sample_weather_response(request_id=get_request_id() or "direct")
         )
 
+    async def fake_daily_weather(
+        location: str, days: int = 7, units: str = "metric"
+    ) -> DailyWeatherResponse:
+        if daily_error is not None:
+            raise daily_error
+        return (
+            daily_response
+            if daily_response is not None
+            else sample_daily_response(request_id=get_request_id() or "direct")
+        )
+
     async def fake_geocode(session: object, location: str) -> LocationData:
         if geocode_error is not None:
             raise geocode_error
         return location_data if location_data is not None else sample_location_data()
 
     monkeypatch.setattr(service.weather_service, "get_weather", fake_weather)
+    monkeypatch.setattr(service.weather_service, "get_daily_weather", fake_daily_weather)
     monkeypatch.setattr(service.geocoding_service, "get_location_coordinates", fake_geocode)
     return WeatherMCPServer(config.server, service).create_mcp_app()
 
@@ -140,7 +195,7 @@ async def test_eager_server_lists_tools_and_validates_typed_outputs(
 
     async with Client(app) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
-        assert set(tools) == {"get_hourly_weather", "geocode_location"}
+        assert set(tools) == {"get_hourly_weather", "get_daily_weather", "geocode_location"}
 
         weather = await client.call_tool(
             "get_hourly_weather", {"location": "Tallahassee"}, raise_on_error=False
@@ -166,6 +221,46 @@ async def test_eager_server_lists_tools_and_validates_typed_outputs(
             "forecast_source",
             "request_id",
         }
+
+        daily = await client.call_tool(
+            "get_daily_weather", {"location": "Tallahassee"}, raise_on_error=False
+        )
+        assert daily.is_error is False
+        assert daily.structured_content is not None
+        daily_schema = tools["get_daily_weather"].output_schema
+        assert daily_schema is not None
+        validate(daily.structured_content, daily_schema)
+        assert set(daily.structured_content) == {
+            "location",
+            "country",
+            "coordinates",
+            "timezone",
+            "requested_days",
+            "unit_system",
+            "retrieved_at",
+            "forecast_source",
+            "data_source",
+            "request_id",
+            "daily_forecast",
+        }
+        assert set(daily.structured_content["daily_forecast"][0]) == {
+            "date",
+            "weather",
+            "weather_code",
+            "temperature_max",
+            "temperature_min",
+            "feels_like_max",
+            "feels_like_min",
+            "precipitation_probability_max",
+            "precipitation_total",
+            "wind_speed_max",
+            "wind_gusts_max",
+            "wind_direction",
+            "sunrise",
+            "sunset",
+            "uv_index_max",
+        }
+        assert "current_source" not in daily.structured_content
 
         geocode = await client.call_tool(
             "geocode_location", {"location": "Tallahassee"}, raise_on_error=False
@@ -207,8 +302,20 @@ async def test_dynamic_server_uses_search_and_call_tool(monkeypatch: pytest.Monk
         assert result.structured_content is not None
         assert result.structured_content["location"] == "Tallahassee"
 
+        daily = await client.call_tool(
+            "call_tool",
+            {"name": "get_daily_weather", "arguments": {"location": "Tallahassee"}},
+            raise_on_error=False,
+        )
+        assert daily.is_error is False
+        assert daily.structured_content is not None
+        assert daily.structured_content["location"] == "Tallahassee"
+        assert daily.structured_content["requested_days"] == 7
 
-@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+
+@pytest.mark.parametrize(
+    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+)
 @pytest.mark.parametrize("location", ["", "   ", "x" * 101])
 async def test_invalid_locations_return_tool_error(
     monkeypatch: pytest.MonkeyPatch, tool_name: str, location: str
@@ -252,7 +359,9 @@ def test_geocoding_response_model_fields() -> None:
     assert response.coordinates.latitude == 30.4383
 
 
-@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+@pytest.mark.parametrize(
+    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+)
 @pytest.mark.parametrize("arguments", [{}, {"location": 123}])
 async def test_schema_errors_for_both_tools(
     monkeypatch: pytest.MonkeyPatch, tool_name: str, arguments: dict[str, object]
@@ -297,6 +406,11 @@ async def test_dynamic_call_tool_supports_geocode_location(monkeypatch: pytest.M
             "Weather service unavailable",
         ),
         (
+            "get_daily_weather",
+            ToolError("Weather service unavailable"),
+            "Weather service unavailable",
+        ),
+        (
             "geocode_location",
             ToolError("Geocoding service unavailable"),
             "Geocoding service unavailable",
@@ -306,9 +420,12 @@ async def test_dynamic_call_tool_supports_geocode_location(monkeypatch: pytest.M
 async def test_upstream_tool_errors_for_both_tools(
     monkeypatch: pytest.MonkeyPatch, tool_name: str, error: ToolError, expected_message: str
 ) -> None:
-    kwargs = (
-        {"weather_error": error} if tool_name == "get_hourly_weather" else {"geocode_error": error}
-    )
+    if tool_name == "get_hourly_weather":
+        kwargs = {"weather_error": error}
+    elif tool_name == "get_daily_weather":
+        kwargs = {"daily_error": error}
+    else:
+        kwargs = {"geocode_error": error}
     app = build_app(monkeypatch, **kwargs)
 
     async with Client(app) as client:
@@ -351,15 +468,18 @@ async def test_bad_location_data_coordinate_maps_to_internal_error(
     assert result.structured_content["error"]["code"] == "internal_error"
 
 
-@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+@pytest.mark.parametrize(
+    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+)
 async def test_validation_error_map_key_errors_to_internal_error(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
 ) -> None:
-    kwargs = (
-        {"weather_error": make_validation_error()}
-        if tool_name == "get_hourly_weather"
-        else {"geocode_error": make_validation_error()}
-    )
+    if tool_name == "get_hourly_weather":
+        kwargs = {"weather_error": make_validation_error()}
+    elif tool_name == "get_daily_weather":
+        kwargs = {"daily_error": make_validation_error()}
+    else:
+        kwargs = {"geocode_error": make_validation_error()}
     app = build_app(monkeypatch, **kwargs)
 
     async with Client(app) as client:
@@ -370,15 +490,18 @@ async def test_validation_error_map_key_errors_to_internal_error(
     assert result.structured_content["error"]["code"] == "internal_error"
 
 
-@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+@pytest.mark.parametrize(
+    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+)
 async def test_unexpected_exception_generic_message(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
 ) -> None:
-    kwargs = (
-        {"weather_error": RuntimeError("SECRET_RUNTIME")}
-        if tool_name == "get_hourly_weather"
-        else {"geocode_error": RuntimeError("SECRET_RUNTIME")}
-    )
+    if tool_name == "get_hourly_weather":
+        kwargs = {"weather_error": RuntimeError("SECRET_RUNTIME")}
+    elif tool_name == "get_daily_weather":
+        kwargs = {"daily_error": RuntimeError("SECRET_RUNTIME")}
+    else:
+        kwargs = {"geocode_error": RuntimeError("SECRET_RUNTIME")}
     app = build_app(monkeypatch, **kwargs)
 
     async with Client(app) as client:
@@ -396,6 +519,7 @@ async def test_unexpected_exception_generic_message(
 
 def test_compat_models_reexports_are_canonical() -> None:
     import mcp_weather.models as compat
+    from mcp_weather.features.daily_weather import models as daily
     from mcp_weather.features.geocoding import models as geocoding
     from mcp_weather.features.hourly_weather import models as hourly
     from mcp_weather.location_data import LocationData as CanonicalLocationData
@@ -406,12 +530,21 @@ def test_compat_models_reexports_are_canonical() -> None:
     assert compat.HourlyForecast is hourly.HourlyForecast
     assert compat.WeatherRequest is hourly.WeatherRequest
     assert compat.WeatherResponse is hourly.WeatherResponse
+    assert compat.DailyForecast is daily.DailyForecast
+    assert compat.DailyWeatherRequest is daily.DailyWeatherRequest
+    assert compat.DailyWeatherResponse is daily.DailyWeatherResponse
     assert compat.Coordinates is shared.Coordinates
     assert compat.LocationInfo is shared.LocationInfo
     assert compat.Measurement is shared.Measurement
     assert compat.WindData is shared.WindData
     assert compat.LocationData is CanonicalLocationData
     assert geocoding.GeocodingResponse.model_fields["coordinates"].annotation is shared.Coordinates
+    assert daily.DailyForecast.model_fields["wind_direction"].annotation is shared.WindDirection
+    assert issubclass(daily.DailyWeatherRequest, LocationRequest)
+    assert (
+        daily.DailyWeatherResponse.model_fields["daily_forecast"].annotation
+        == list[daily.DailyForecast]
+    )
 
 
 @pytest.mark.parametrize(
@@ -493,19 +626,129 @@ async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
     assert all(getattr(record, "request_id", None) == request_id for record in records)
 
 
-@pytest.mark.parametrize("tool_name", ["get_hourly_weather", "geocode_location"])
+@pytest.mark.parametrize(
+    "tool_name", ["get_hourly_weather", "get_daily_weather", "geocode_location"]
+)
 async def test_malformed_provider_maps_to_internal_error(
     monkeypatch: pytest.MonkeyPatch, tool_name: str
 ) -> None:
     error = MalformedProviderPayloadError("malformed")
     if tool_name == "get_hourly_weather":
         app = build_app(monkeypatch, weather_error=error)
-        arguments = {"location": "Tallahassee"}
+    elif tool_name == "get_daily_weather":
+        app = build_app(monkeypatch, daily_error=error)
     else:
         app = build_app(monkeypatch, geocode_error=error)
-        arguments = {"location": "Tallahassee"}
+    arguments = {"location": "Tallahassee"}
     async with Client(app) as client:
         result = await client.call_tool(tool_name, arguments, raise_on_error=False)
     assert result.is_error is True
     assert result.structured_content is not None
     assert result.structured_content["error"]["code"] == "internal_error"
+
+
+def test_daily_request_model_inherits_location_validation_and_bounds() -> None:
+    from typing import get_args
+
+    assert set(get_args(UnitChoice)) == {"metric", "imperial", "auto"}
+    assert set(get_args(UnitSystem)) == {"metric", "imperial"}
+
+    request = DailyWeatherRequest(location="  Tallahassee  ")
+    assert isinstance(request, LocationRequest)
+    assert request.location == "Tallahassee"
+    assert request.days == 7
+    assert request.units == "metric"
+
+    with pytest.raises(ValidationError):
+        DailyWeatherRequest(location="   ")
+    for days in (0, 17, True, "7", 7.0):
+        with pytest.raises(ValidationError):
+            DailyWeatherRequest(location="Tallahassee", days=days)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        DailyWeatherRequest(location="Tallahassee", units="kelvin")  # type: ignore[arg-type]
+
+
+def test_daily_models_preserve_nulls_and_units() -> None:
+    record = DailyForecast(
+        date="2026-12-22",
+        weather=None,
+        weather_code=None,
+        temperature_max=Measurement(value=None, unit="°F"),
+        temperature_min=Measurement(value=None, unit="°F"),
+        feels_like_max=Measurement(value=None, unit="°F"),
+        feels_like_min=Measurement(value=None, unit="°F"),
+        precipitation_probability_max=Measurement(value=None, unit="%"),
+        precipitation_total=Measurement(value=None, unit="in"),
+        wind_speed_max=Measurement(value=None, unit="mph"),
+        wind_gusts_max=Measurement(value=None, unit="mph"),
+        wind_direction=WindDirection(degrees=None, cardinal=None),
+        sunrise=None,
+        sunset=None,
+        uv_index_max=Measurement(value=None, unit="UV index"),
+    )
+    response = DailyWeatherResponse(
+        location="Tallahassee",
+        country="United States",
+        coordinates=Coordinates(latitude=30.4383, longitude=-84.2807),
+        timezone="America/New_York",
+        requested_days=7,
+        unit_system="imperial",
+        retrieved_at="2026-12-22T15:30:00Z",
+        request_id="test-request-id",
+        daily_forecast=[record],
+    )
+    dumped = response.model_dump()
+    assert record.weather is None and record.weather_code is None
+    assert record.temperature_max.value is None
+    assert record.temperature_max.unit == "°F"
+    assert record.precipitation_total.unit == "in"
+    assert record.wind_speed_max.unit == "mph"
+    assert record.wind_direction.degrees is None
+    assert record.sunrise is None and record.sunset is None
+    assert dumped["unit_system"] == "imperial"
+    assert "current_source" not in dumped
+    assert dumped["daily_forecast"][0]["temperature_max"]["value"] is None
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"location": "Tallahassee", "days": 0},
+        {"location": "Tallahassee", "days": 17},
+        {"location": "Tallahassee", "days": True},
+        {"location": "Tallahassee", "days": "7"},
+        {"location": "Tallahassee", "days": 7.0},
+        {"location": "Tallahassee", "units": "kelvin"},
+    ],
+)
+async def test_daily_schema_rejects_invalid_horizon_or_units(
+    monkeypatch: pytest.MonkeyPatch, arguments: dict[str, object]
+) -> None:
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        result = await client.call_tool("get_daily_weather", arguments, raise_on_error=False)
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"]["code"] == "invalid_arguments"
+
+
+async def test_daily_request_id_and_tool_logs(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
+    app = build_app(monkeypatch)
+    async with Client(app) as client:
+        first = await client.call_tool("get_daily_weather", {"location": "Tallahassee"})
+        second = await client.call_tool("get_daily_weather", {"location": "Tallahassee"})
+    assert first.structured_content is not None
+    assert second.structured_content is not None
+    assert first.structured_content["request_id"]
+    assert first.structured_content["request_id"] != second.structured_content["request_id"]
+    request_id = first.structured_content["request_id"]
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_weather.features.daily_weather.tool"
+    ]
+    assert records
+    assert any(getattr(record, "request_id", None) == request_id for record in records)

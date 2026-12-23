@@ -20,7 +20,7 @@ from mcp_service_kit import BaseMCPServer, BaseService, create_main_with_modes
 
 from mcp_weather import __version__
 from mcp_weather.config import AppConfig
-from mcp_weather.features import geocoding, hourly_weather
+from mcp_weather.features import daily_weather, geocoding, hourly_weather
 from mcp_weather.geocoding_service import GeocodingService
 from mcp_weather.shared.correlation import RequestCorrelationMiddleware
 from mcp_weather.weather_service import WeatherService
@@ -97,6 +97,7 @@ class WeatherMCPService(BaseService):
 
         # Register tools from feature modules
         hourly_weather.tool.register_tool(mcp, self.weather_service)
+        daily_weather.tool.register_tool(mcp, self.weather_service)
         geocoding.tool.register_tool(mcp, self.geocoding_service)
 
         logger.info("Registered weather and geocoding tools with MCP server")
