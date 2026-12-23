@@ -1,9 +1,9 @@
 ---
 phase: 2
 title: Daily forecasts
-status: approved
-branch: null
-base: null
+status: in-progress
+branch: feat/7-daily-forecasts
+base: 45386b0ae0f75f4f833788d7dc37275dda3724e9
 delivers: [R2, R3]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }

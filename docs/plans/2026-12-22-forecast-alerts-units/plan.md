@@ -287,7 +287,7 @@ No data/cache migration: geocoding entries stay compatible; alerts are not cache
 | Phase | Title | Status | Tasks |
 | --- | --- | --- | --- |
 | 01 | Shared foundations and rolling hourly forecast | done | 5/5 |
-| 02 | Daily forecasts | approved | 0/4 |
+| 02 | Daily forecasts | in-progress | 0/4 |
 | 03 | Authoritative NWS weather alerts | approved | 0/4 |
 | 04 | Docs, release, live verification, and final review | approved | 0/4 |
 
