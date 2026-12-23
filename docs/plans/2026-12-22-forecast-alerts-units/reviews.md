@@ -257,3 +257,17 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-c
 | I8 | Minor | contract | Boundary and retrieved_at sampled after network call; request crossing local hour can skip the first upcoming hour | fixed: request_time captured before fetch used for boundary; crossing-hour test |
 | I9 | Minor | scope | Direct `get_weather`/`_fetch_weather` accepts hours outside 1-48 and sends forecast_hours >50 before response validation | fixed: service validates hours 1-48 before network; test |
 | I10 | Nit | contract | `format_epoch_local` unused; duplicated epoch formatting; current time parsed twice; unreachable top-level dict check; model descriptions stale; legacy `us` country name not in plan D3; `ForecastRequest` lacks deprecation marker | fixed: format helper/parse once/dead check/model descriptions/legacy country/deprecation docstring |
+
+## 2026-12-23 · impl-review · phase 01 · round 2 · passed
+Diff base: `da5e8f8`; reviewed `d0f8f93` (focused follow-up range).
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (all completed; failure and scope reported no findings).
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-contract.md`, `impl-review-01-phase01-failure-and-retry.md`, `impl-review-01-scope-and-composition.md`, `impl-review-01-phase01-round2-failure.md`, `impl-review-01-phase01-round2-scope.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| J1 | Major | contract | Lax `int` schema coerced `hours=true/"12"/12.0` and accepted them | fixed: `StrictInt` in tool signature and `HourlyWeatherRequest`; contract invalid-type tests |
+| J2 | Major | contract | Fallback `response.json()` path was unbounded and skipped raw-byte cap/decode mapping | fixed: removed unreadable-content fallback, bounded `content.read` required; test for unreadable content |
+| J3 | Minor | contract | Strict unit metadata/optional `%`/`°`/UV semantics undocumented and over-strict when optional keys absent | fixed: required converted keys, validate optional non-converted keys when present, document in notes, optional-null/metadata tests |
+| J4 | Minor | contract | Geocoding body-read error test lacked caplog redaction/request-id assertions | fixed: caplog sentinel and request_id assertions for geocoding body-read path |
+| J5 | Nit | contract | Schema examples used naive timestamps and omitted new required fields | fixed: updated CurrentConditions/HourlyForecast/WeatherResponse examples |
+| J6 | Nit | contract | Deprecated `ForecastRequest` description referenced nonexistent `DailyWeatherRequest` | fixed: reference only `HourlyWeatherRequest` until phase 2 |
