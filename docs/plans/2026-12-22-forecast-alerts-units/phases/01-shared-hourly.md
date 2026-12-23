@@ -1,9 +1,9 @@
 ---
 phase: 1
 title: Shared foundations and rolling hourly forecast
-status: approved
-branch: null
-base: null
+status: in-progress
+branch: feat/7-shared-hourly
+base: 3a6494022b20259f0ccfd53c2d693fd792551073
 delivers: [R1, R4]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
 impl_review: { status: none, rounds: 0, last: null }
