@@ -213,3 +213,26 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-05
 | J24 | Nit | fresh | Summary slash-compressed nullable fields grouping unclear | fixed: Summary nullable/new field wording |
 | J25 | Nit | fresh | Terms "stale patterns" too compressed to show required test patterns | fixed: R9 stale patterns list module READMEs/compose/version/launch paths |
 | J26 | Minor | fresh | R10 output-size acceptance/exception recording mechanism undefined; manual live evidence conditional | fixed: R10 budget acceptance/owner exception and manual status recording |
+
+## 2026-12-22 · design-review · plan · round 6 · changes-requested
+Reviewers: fresh reader ✅ (explore) · codebase fit ✅ (explore) · zoom out ✅ (explore; retried once)
+Closed findings provided to reviewers: none (all round 1–5 findings were fixed or accepted)
+
+Commit reviewed: `df72112ec8614ef28c208357750a8b062f85339d`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-06-fresh-reader.md`, `design-review-06-codebase-fit.md`, `design-review-06-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| K1 | Major | fresh, zoom | D2 grammar associates malformed `/points` 200 with `supported: false`, conflicting with R5/Terms supported null | open |
+| K2 | Major | codebase, zoom | Phase 1 task 1.3 still says `forecast_hours=hours+1` and wall-clock boundary wording; notes live-probe says `hours+1`, conflicting with D1 `hours+2`/UTC formula | open |
+| K3 | Major | codebase, zoom | `/alerts/active` 200 FeatureCollection minimum shape undefined; empty/malformed body could be success empty (false all-clear) | open |
+| K4 | Major | codebase | Moving JSON decode outside network mapping sends body-read TimeoutError/ClientPayloadError to internal_error instead of provider failure; ContentTypeError subclasses ClientError and needs narrow handling | open |
+| K5 | Major | codebase | 2 MiB NWS cap has no streaming/Content-Length enforcement before buffering | open |
+| K6 | Minor | fresh | Summary omits nullable `weather_code` and alert geocoding cache bypass | open |
+| K7 | Minor | fresh, codebase | D4 inventory dense and leaves some field types/nullability implicit | open |
+| K8 | Minor | codebase, zoom | Alert call can make up to three upstream requests (fresh geocoding + two NWS); rollout/D8 count only two NWS requests/egress | open |
+| K9 | Minor | codebase, zoom | Phase 3 task 3.2 still says qualify "the earlier project row" singular; both prior rows required | open |
+| K10 | Minor | codebase | Outbound guard is hardcoded three modules; no scan/coverage assertion for future ClientSession bindings | open |
+| K11 | Minor | zoom | `country_code` accepted format/normalization undefined for US auto detection | open |
+| K12 | Minor | zoom | `tzdata` dependency/CI check deferred to phase 4, but phase 1 needs ZoneInfo/IANA validation | open |
+| K13 | Nit | zoom | Notes D3 unit-validation sentence omits %/°/UV metadata even though D6 says validate when present | open |

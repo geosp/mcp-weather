@@ -5,7 +5,7 @@ created: 2026-12-22
 updated: 2026-12-23
 risk: rigorous
 triggers: [architecture, public-contract]
-design_review: { status: changes-requested, rounds: 5, last: 2026-12-22 }
+design_review: { status: changes-requested, rounds: 6, last: 2026-12-22 }
 approved: null
 adr_review: null
 ---
