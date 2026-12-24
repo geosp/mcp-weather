@@ -697,6 +697,8 @@ async def test_alerts_ignores_geometry_and_missing_id_is_unavailable(monkeypatch
     [
         ("America/Chicago", "America/New_York", "America/Chicago"),
         ("Not/A_Zone", "Europe/Paris", "Europe/Paris"),
+        ("A" * 300, "Europe/Paris", "Europe/Paris"),
+        ("A" * 300, "auto", None),
         ("", "Asia/Tokyo", "Asia/Tokyo"),
         (123, "auto", None),
         ("America/New_York", "auto", "America/New_York"),
@@ -811,10 +813,11 @@ async def test_nws_overall_deadline_returns_unavailable(monkeypatch) -> None:
     assert alerts_result.coverage.office == "TAE"
     assert alerts_result.alerts is None
 
+    monkeypatch.setattr(alerts_module, "NWS_OVERALL_DEADLINE_SECONDS", 0.35)
     cumulative = FakeNWSSession(
         [
-            FakeNWSResponse(payload=points_feature(), delay=0.05),
-            FakeNWSResponse(payload=alerts_collection([]), delay=0.05),
+            FakeNWSResponse(payload=points_feature(), delay=0.2),
+            FakeNWSResponse(payload=alerts_collection([]), delay=0.2),
         ]
     )
     cumulative_result = await make_service(monkeypatch).get_weather_alerts(

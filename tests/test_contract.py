@@ -670,19 +670,27 @@ async def test_validation_error_map_key_errors_to_internal_error(
     ["get_hourly_weather", "get_daily_weather", "get_weather_alerts", "geocode_location"],
 )
 async def test_unexpected_exception_generic_message(
-    monkeypatch: pytest.MonkeyPatch, tool_name: str
+    monkeypatch: pytest.MonkeyPatch, caplog, tool_name: str
 ) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="mcp_weather")
     if tool_name == "get_hourly_weather":
         kwargs = {"weather_error": RuntimeError("SECRET_RUNTIME")}
+        tool_logger = "mcp_weather.features.hourly_weather.tool"
     elif tool_name == "get_daily_weather":
         kwargs = {"daily_error": RuntimeError("SECRET_RUNTIME")}
+        tool_logger = "mcp_weather.features.daily_weather.tool"
     elif tool_name == "get_weather_alerts":
         kwargs = {"alerts_error": RuntimeError("SECRET_RUNTIME")}
+        tool_logger = "mcp_weather.features.weather_alerts.tool"
     else:
         kwargs = {"geocode_error": RuntimeError("SECRET_RUNTIME")}
+        tool_logger = "mcp_weather.features.geocoding.tool"
     app = build_app(monkeypatch, **kwargs)
 
     async with Client(app) as client:
+        caplog.clear()
         result = await client.call_tool(tool_name, {"location": "X"}, raise_on_error=False)
 
     assert result.is_error is True
@@ -693,6 +701,11 @@ async def test_unexpected_exception_generic_message(
     assert error["message"].startswith("Tool ")
     assert "failed with an internal error" in error["message"]
     assert len(error["message"]) <= 500
+    records = [record for record in caplog.records if record.name == tool_logger]
+    assert records
+    assert all("SECRET_RUNTIME" not in record.getMessage() for record in records)
+    assert all("SECRET_RUNTIME" not in repr(record.__dict__) for record in records)
+    assert all(getattr(record, "request_id", None) for record in records)
 
 
 def test_compat_models_reexports_are_canonical() -> None:
@@ -791,9 +804,10 @@ async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
 ) -> None:
     import logging
 
-    caplog.set_level(logging.INFO, logger="mcp_weather")
+    caplog.set_level(logging.DEBUG, logger="mcp_weather")
     app = build_app(monkeypatch, tool_discovery="dynamic")
     async with Client(app) as client:
+        caplog.clear()
         result = await client.call_tool(
             "call_tool",
             {"name": "get_hourly_weather", "arguments": {"location": "Tallahassee"}},
@@ -807,6 +821,14 @@ async def test_dynamic_inner_tool_logs_reuse_outer_request_id(
     ]
     assert records
     assert all(getattr(record, "request_id", None) == request_id for record in records)
+    outer_records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_weather.shared.correlation"
+        and "MCP tool call started" in record.getMessage()
+    ]
+    assert outer_records
+    assert all(getattr(record, "request_id", None) == request_id for record in outer_records)
 
 
 @pytest.mark.parametrize(
@@ -1125,3 +1147,14 @@ async def test_alert_tool_error_logs_are_sanitized(monkeypatch: pytest.MonkeyPat
     assert all("SECRET_ALERT_TOOL_RUNTIME" not in record.getMessage() for record in records)
     assert all("SECRET_ALERT_TOOL_RUNTIME" not in repr(record.__dict__) for record in records)
     assert all(getattr(record, "request_id", None) for record in records)
+
+
+def test_server_installs_request_correlation_middleware() -> None:
+    from mcp_weather.config import AppConfig
+    from mcp_weather.server import WeatherMCPServer, WeatherMCPService
+    from mcp_weather.shared.correlation import RequestCorrelationMiddleware
+
+    config = AppConfig()
+    server = WeatherMCPServer(config.server, WeatherMCPService(config))
+    middleware = server.create_middleware()
+    assert any(isinstance(item, RequestCorrelationMiddleware) for item in middleware)

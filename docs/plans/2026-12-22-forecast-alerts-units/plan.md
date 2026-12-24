@@ -2,7 +2,7 @@
 title: Forecast timing, daily forecasts, alerts, units, and metadata
 status: closed
 created: 2026-12-22
-updated: 2026-12-24
+updated: 2026-12-23
 risk: rigorous
 triggers: [architecture, public-contract]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }

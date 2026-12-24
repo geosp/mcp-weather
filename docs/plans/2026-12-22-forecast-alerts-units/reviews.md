@@ -349,7 +349,7 @@ Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-03-ph
 | M28 | Nit | scope | Padded classification ordering untested | accepted: no-strip literal behavior matches R6; real provider values unpadded |
 | M29 | Nit | scope | Three-request HTTP test uses NullStore | accepted: separate seeded-MemoryStore test pins cache bypass; HTTP test pins request accounting |
 
-## 2026-12-24 · impl-review · phase 04 · round 1 · changes-requested
+## 2026-12-23 · impl-review · phase 04 · round 1 · changes-requested
 Diff base: `4e30eb7`; reviewed `b11973c`.
 Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
 Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-phase04-contract.md`, `impl-review-04-phase04-failure-and-retry.md`, `impl-review-04-phase04-scope-and-composition.md`.
@@ -377,7 +377,7 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-p
 | P19 | Nit | contract | Duplicate assertions and demo script formatting duplication | accepted: test-only/doc-script duplication is low upkeep; unique contract coverage retained |
 | P20 | Nit | contract, failure and retry | Prose assertions and measured byte literals are brittle | accepted: required by R9/R10 record evidence; kept minimal |
 
-## 2026-12-24 · impl-review · phase 04 · round 2 · passed
+## 2026-12-23 · impl-review · phase 04 · round 2 · passed
 Focused range: `b11973c..758815a` (whole phase `4e30eb7..b11973c` as context); round-2 findings fixed and verified in `a95c14b`; stop after round 2 per policy.
 Reviewers: failure and retry ✅ · scope and composition ✅ (fresh contexts; round 1 Majors closed)
 Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-phase04-round2-failure-and-retry.md`, `impl-review-04-phase04-round2-scope-and-composition.md`.
@@ -392,4 +392,21 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-p
 | P26 | Nit | failure and retry | Fixture handler suppressed only BrokenPipeError | fixed: suppresses ConnectionResetError too |
 | P27 | Nit | failure and retry, scope | Phase/review bookkeeping still showed impl_review none | fixed: phase impl_review passed rounds 2 and review entries recorded |
 | P28 | Nit | failure and retry, scope | Direct getaddrinfo literal IP bypass, handler branch values, legacy global socket patch, brittle byte literals | accepted: current provider paths use aiohttp resolver; fixture_check pins request parameter values; subprocess exits after guard; byte literals are recorded evidence |
+
+## 2026-12-23 · independent full-stack review · passed
+Diff reviewed: `master...feat/7-docs-release` (`3a64940..a33d2b5`), covering PRs #8–#11.
+Reviewer: fresh-context independent contract review (one lens) against R1–R10, D1–D9, and recorded decisions; no Blocker or Major found.
+Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-05-full-stack-contract.md`.
+
+| ID | Sev | Finding | Resolution |
+| --- | --- | --- | --- |
+| Q1 | Minor | `parse_zoneinfo` let overlong timezone names raise `OSError` past alerts fallback, location normalization, and cache eviction | fixed: catches `OSError`; tests cover overlong `/points` timeZone fallback and overlong `LocationData`/cached timezone normalization |
+| Q2 | Minor | Correlation middleware installation was unobservable; dynamic inner-ID tests passed if `create_middleware()` returned `[]` | fixed: server middleware test plus dynamic DEBUG outer "MCP tool call started" request-ID assertion |
+| Q3 | Minor | Exception-text redaction in hourly/daily/geocoding tool error logs had no test | fixed: parametrized unexpected-exception test captures tool logger records and asserts sentinel absence and request IDs |
+| Q4 | Nit | Legacy US names `United States of America` and `USA` untested | fixed: assertions added to unit-resolution test |
+| Q5 | Nit | Plan/phase/review dates used 2026-12-24 while commits/decision records used 2026-12-23 | fixed: normalized to 2026-12-23 |
+| Q6 | Nit | Phase 03 task text had stray "and x" fragment | fixed: names both guard targets |
+| Q7 | Nit | Cumulative deadline test used tight 0.05s/0.05s vs 0.08s margins | fixed: widened to 0.2s/0.2s vs 0.35s |
+| Q8 | Nit | Demo record commands hard-coded machine paths | fixed: `REPO`/`TMP` variables and subshelled worktree commands |
+| Q9 | Nit | "Up to two NWS requests" does not count redirect hops followed by aiohttp | accepted: calls are bounded to two; any redirect stays within the 15s deadline and 10s/5s per-request timeouts |
 

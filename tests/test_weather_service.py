@@ -548,6 +548,8 @@ def test_country_code_and_legacy_auto_resolution() -> None:
     assert normalize_country_code(None) is None
     assert resolve_unit_system("auto", country_code="us") == "imperial"
     assert resolve_unit_system("auto", country="United States") == "imperial"
+    assert resolve_unit_system("auto", country="United States of America") == "imperial"
+    assert resolve_unit_system("auto", country="USA") == "imperial"
     assert resolve_unit_system("auto", country_code="FR", country="France") == "metric"
     assert resolve_unit_system("auto") == "metric"
     assert resolve_unit_system("auto", None, "") == "metric"

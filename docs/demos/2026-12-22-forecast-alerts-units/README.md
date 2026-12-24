@@ -7,33 +7,38 @@
 
 ## Commands
 
+Run from the repository checkout (set `REPO`/`TMP` if your paths differ):
+
+```bash
+REPO="${REPO:-$(git rev-parse --show-toplevel)}"
+TMP="${TMP:-/tmp/kilo}"
+```
+
 Documented AGENTS checks from a clean checkout at commit `a95c14b`:
 
 ```bash
-rm -rf /tmp/kilo/mcp-weather-clean
-git worktree prune
-git worktree add --detach /tmp/kilo/mcp-weather-clean a95c14b
-cd /tmp/kilo/mcp-weather-clean
-uv sync --locked
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest -q
-uv run .agents/sync_agents.py --check
-uvx --from uv==0.13.5 uv lock --check
-cd /home/geo/develop/projects/mcp-weather
+rm -rf "$TMP/mcp-weather-clean"
+git -C "$REPO" worktree prune
+git -C "$REPO" worktree add --detach "$TMP/mcp-weather-clean" a95c14b
+(cd "$TMP/mcp-weather-clean" && uv sync --locked)
+(cd "$TMP/mcp-weather-clean" && uv run ruff check .)
+(cd "$TMP/mcp-weather-clean" && uv run ruff format --check .)
+(cd "$TMP/mcp-weather-clean" && uv run mypy)
+(cd "$TMP/mcp-weather-clean" && uv run pytest -q)
+(cd "$TMP/mcp-weather-clean" && uv run .agents/sync_agents.py --check)
+(cd "$TMP/mcp-weather-clean" && uvx --from uv==0.13.5 uv lock --check)
 ```
 
 Fixture-backed output-size, geocoding, and alert checks (local frozen fixture server on loopback
 serving `/v1/search`, `/v1/forecast`, and NWS point/alert routes; v0.4.0 baseline from tag):
 
 ```bash
-rm -rf /tmp/kilo/mcp-weather-v040
-git worktree prune
-git worktree add --detach /tmp/kilo/mcp-weather-v040 v0.4.0
-(cd /tmp/kilo/mcp-weather-v040 && uv sync --locked)
-uv run python docs/demos/2026-12-22-forecast-alerts-units/fixture_check.py \
-  --legacy-python /tmp/kilo/mcp-weather-v040/.venv/bin/python
+rm -rf "$TMP/mcp-weather-v040"
+git -C "$REPO" worktree prune
+git -C "$REPO" worktree add --detach "$TMP/mcp-weather-v040" v0.4.0
+(cd "$TMP/mcp-weather-v040" && uv sync --locked)
+uv run python "$REPO/docs/demos/2026-12-22-forecast-alerts-units/fixture_check.py" \
+  --legacy-python "$TMP/mcp-weather-v040/.venv/bin/python"
 ```
 
 Live HTTP smoke (Open-Meteo + NWS):

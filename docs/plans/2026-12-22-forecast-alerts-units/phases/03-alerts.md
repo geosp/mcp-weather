@@ -43,7 +43,7 @@ payloads, correlated logs/results, and instructions that never infer an all-clea
   ends/expires, empty success, unknown/missing classifications, both endpoints headers/timeouts/cap,
   overall deadline, valid InvalidPoint vs gateway/malformed 400/404, oversized response, multi-alert
   long payload, unsupported/unavailable with nullable timezone, malformed FeatureCollection, sorting ties, no-cache call
-  count/cache unchanged, log sentinel/extra checks, request IDs, safe sentinel-exception logging, and x and `mcp_weather.features.weather_alerts.tool`.
+  count/cache unchanged, log sentinel/extra checks, request IDs, safe sentinel-exception logging, and guard coverage for `mcp_weather.weather_alerts_service` and `mcp_weather.features.weather_alerts.tool`.
 - [x] 3.3 Register `get_weather_alerts` tool/service with shared geocoding service; preserve
   location/geocoding `tool_error` behavior, isolate alert outages from forecasts, expose typed
   status/null alerts with `request_id` on all typed alert results including unavailable/unsupported and error envelopes unchanged;

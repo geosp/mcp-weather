@@ -6,7 +6,7 @@ branch: feat/7-docs-release
 base: 4e30eb7760d32ae227c4c03f182527ba2bf6412b
 delivers: [R9, R10]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
-impl_review: { status: passed, rounds: 2, last: 2026-12-24 }
+impl_review: { status: passed, rounds: 2, last: 2026-12-23 }
 approved: 2026-12-23
 ---
 

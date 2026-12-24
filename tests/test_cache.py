@@ -155,6 +155,13 @@ def test_location_data_normalizes_invalid_country_code_and_timezone() -> None:
     )
     assert location.country_code is None
     assert location.timezone == "auto"
+    overlong = LocationData(
+        latitude=48.85,
+        longitude=2.35,
+        name="Paris",
+        timezone="B" * 300,
+    )
+    assert overlong.timezone == "auto"
 
 
 async def test_geocoding_cache_bypass_does_not_read_or_write(monkeypatch) -> None:
@@ -197,6 +204,28 @@ async def test_invalid_iana_cached_timezone_normalizes_to_auto(monkeypatch) -> N
 
     async def fail_geocode(session: object, location: str) -> LocationData:
         raise AssertionError("cache record with invalid IANA should be normalized, not evicted")
+
+    monkeypatch.setattr(service, "geocode_location", fail_geocode)
+    result = await service.get_location_coordinates(object(), "Paris")  # type: ignore[arg-type]
+    assert result.name == "Paris"
+    assert result.timezone == "auto"
+
+
+async def test_overlong_cached_timezone_normalizes_to_auto(monkeypatch) -> None:
+    store = MemoryStore()
+    service = GeocodingService("https://example.invalid/search", store)
+    await store.put(
+        "paris",
+        {
+            "latitude": 48.85,
+            "longitude": 2.35,
+            "name": "Paris",
+            "timezone": "A" * 300,
+        },
+    )
+
+    async def fail_geocode(session: object, location: str) -> LocationData:
+        raise AssertionError("overlong timezone should normalize, not evict")
 
     monkeypatch.setattr(service, "geocode_location", fail_geocode)
     result = await service.get_location_coordinates(object(), "Paris")  # type: ignore[arg-type]
