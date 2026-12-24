@@ -141,19 +141,33 @@ async def run(legacy_python: str) -> dict[str, Any]:
         assert new_result["version"] == "0.5.0"
         assert [req["path"] for req in new_requests] == ["/v1/search", "/v1/forecast"]
         assert new_requests[0]["query"]["name"] == ["Tallahassee"]
+        assert new_requests[0]["query"]["count"] == ["10"]
         new_forecast_query = new_requests[1]["query"]
+        assert new_forecast_query["latitude"] == ["30.4383"]
+        assert new_forecast_query["longitude"] == ["-84.2807"]
+        assert new_forecast_query["timezone"] == ["America/New_York"]
         assert new_forecast_query["timeformat"] == ["unixtime"]
         assert new_forecast_query["forecast_hours"] == ["14"]
         assert "forecast_days" not in new_forecast_query
+        assert new_forecast_query["temperature_unit"] == ["celsius"]
+        assert new_forecast_query["wind_speed_unit"] == ["kmh"]
+        assert new_forecast_query["precipitation_unit"] == ["mm"]
 
         fixture.requests.clear()
         legacy_result = legacy_hourly(legacy_python, fixture.port)
         legacy_requests = list(fixture.requests)
         assert [req["path"] for req in legacy_requests] == ["/v1/search", "/v1/forecast"]
         assert legacy_requests[0]["query"]["name"] == ["Tallahassee"]
+        assert legacy_requests[0]["query"]["count"] == ["10"]
         legacy_forecast_query = legacy_requests[1]["query"]
+        assert legacy_forecast_query["latitude"] == ["30.4383"]
+        assert legacy_forecast_query["longitude"] == ["-84.2807"]
+        assert legacy_forecast_query["timezone"] == ["America/New_York"]
         assert legacy_forecast_query["forecast_days"] == ["1"]
         assert "timeformat" not in legacy_forecast_query
+        assert legacy_forecast_query["temperature_unit"] == ["celsius"]
+        assert legacy_forecast_query["wind_speed_unit"] == ["kmh"]
+        assert legacy_forecast_query["precipitation_unit"] == ["mm"]
 
         new_hours = new_result["hourly"]
         legacy_hours = legacy_result["hourly"]

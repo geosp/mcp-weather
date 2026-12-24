@@ -51,5 +51,6 @@ def test_tzdata_dependency_and_zoneinfo_are_available() -> None:
         check=True,
         capture_output=True,
         text=True,
+        timeout=30,
     )
-    assert result.returncode == 0
+    assert result.stderr == ""

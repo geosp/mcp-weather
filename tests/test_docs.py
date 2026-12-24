@@ -348,8 +348,9 @@ def test_agents_status_matches_v050_plan_status() -> None:
     marker = "docs/plans/2026-12-22-forecast-alerts-units/`"
     assert marker in agents
     tail = agents.split(marker, 1)[1].split(".", 1)[0]
-    if plan_status == "done":
+    if plan_status in {"done", "closed"}:
         assert "is closed" in tail
+        assert "| 04 | Docs, release, live verification, and final review | done | 4/4 |" in plan
     else:
         assert "is in progress" in tail and "is closed" not in tail
 

@@ -11,7 +11,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 
-async def call_data(client: Client, name: str, arguments: dict[str, Any], timeout: float = 30.0):
+async def call_data(client: Client, name: str, arguments: dict[str, Any], timeout: float = 65.0):
     result = await asyncio.wait_for(
         client.call_tool(name, arguments, raise_on_error=False), timeout=timeout
     )
