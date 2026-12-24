@@ -381,6 +381,7 @@ def test_demo_record_has_required_fields_and_status_coverage() -> None:
         "2.726",
         "<= 4x",
         "12 hourly entries",
+        "357 passed",
     ]:
         assert term in text, term
 

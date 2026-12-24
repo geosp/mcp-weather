@@ -1,12 +1,12 @@
 ---
 phase: 4
 title: Docs, release, live verification, and final review
-status: in-progress
+status: impl-reviewed
 branch: feat/7-docs-release
 base: 4e30eb7760d32ae227c4c03f182527ba2bf6412b
 delivers: [R9, R10]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
-impl_review: { status: none, rounds: 0, last: null }
+impl_review: { status: passed, rounds: 2, last: 2026-12-24 }
 approved: 2026-12-23
 ---
 
@@ -47,7 +47,7 @@ PR linked to issue #7 is prepared.
   for hourly `hours=12` (acceptance bytes <=4x v0.4.0; >4x fails unless owner-approved trimming/
   justification recorded), plus fixture-backed mapped multi-alert payload and oversize behavior; no
   compact format (R10 part, notes.md#d9). Verify: checks pass and record has all required fields.
-- [ ] 4.4 Run final implementation review per profile contract lens and record issue-requested
+- [x] 4.4 Run final implementation review per profile contract lens and record issue-requested
   extra failure/scope lenses in `reviews.md` per `docs/reviews/README.md`; fresh reports saved,
   Blocker/Major resolved; record close-time ADR review/superseding-ADR decision; use `github-pr` to
   prepare PR linked `Closes #7` after owner confirmation with template/plan-trace/tests/manual-check

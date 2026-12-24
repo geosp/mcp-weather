@@ -2,17 +2,17 @@
 
 - **Result:** pass
 - **Machine:** AMD Ryzen 9 8945HS with Radeon 780M Graphics, 16 logical CPUs; Linux x86_64 (Fedora kernel 7.3.9-300.fc45); no discrete GPU used.
-- **Versions:** commit `66a3449`; Python 3.13.9; uv 0.9.4 (runtime) and uv 0.13.5 (lock check); mcp-weather 0.5.0; mcp-service-kit 0.4.1; FastMCP 4.1.3; tzdata 2026.6. Comparison baseline: tag `v0.4.0` (commit `6689c77`) in a temporary worktree/venv.
+- **Versions:** commit `a95c14b` (verification record added in the follow-up docs commit); Python 3.13.9; uv 0.9.4 (runtime) and uv 0.13.5 (lock check); mcp-weather 0.5.0; mcp-service-kit 0.4.1; FastMCP 4.1.3; tzdata 2026.6. Comparison baseline: tag `v0.4.0` (commit `6689c77`) in a temporary worktree/venv.
 - **Who ran it:** Kilo agent, delegated by the owner.
 
 ## Commands
 
-Documented AGENTS checks from a clean checkout at commit `66a3449`:
+Documented AGENTS checks from a clean checkout at commit `a95c14b`:
 
 ```bash
 rm -rf /tmp/kilo/mcp-weather-clean
 git worktree prune
-git worktree add --detach /tmp/kilo/mcp-weather-clean 66a3449
+git worktree add --detach /tmp/kilo/mcp-weather-clean a95c14b
 cd /tmp/kilo/mcp-weather-clean
 uv sync --locked
 uv run ruff check .
@@ -21,6 +21,7 @@ uv run mypy
 uv run pytest -q
 uv run .agents/sync_agents.py --check
 uvx --from uv==0.13.5 uv lock --check
+cd /home/geo/develop/projects/mcp-weather
 ```
 
 Fixture-backed output-size, geocoding, and alert checks (local frozen fixture server on loopback
@@ -62,7 +63,7 @@ uv run python tools/test_weather_mcp_client.py \
 - `uv sync --locked` installed mcp-weather 0.5.0 from the clean worktree.
 - `ruff check .`, `ruff format --check .` (49 files), `mypy` (27 source files), and
   `.agents/sync_agents.py --check` all passed.
-- `pytest -q` passed: 354 passed, 157 warnings (key-value store stability warnings only).
+- `pytest -q` passed: 357 passed, 157 warnings (key-value store stability warnings only).
 - `uvx --from uv==0.13.5 uv lock --check` resolved 108 packages with no changes.
 - Version/UA checks passed: metadata/`__version__` = 0.5.0; `tzdata` dependency installed and
   `ZoneInfo` available; default NWS User-Agent is

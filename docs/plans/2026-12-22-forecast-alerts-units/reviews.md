@@ -349,3 +349,47 @@ Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-03-ph
 | M28 | Nit | scope | Padded classification ordering untested | accepted: no-strip literal behavior matches R6; real provider values unpadded |
 | M29 | Nit | scope | Three-request HTTP test uses NullStore | accepted: separate seeded-MemoryStore test pins cache bypass; HTTP test pins request accounting |
 
+## 2026-12-24 · impl-review · phase 04 · round 1 · changes-requested
+Diff base: `4e30eb7`; reviewed `b11973c`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-phase04-contract.md`, `impl-review-04-phase04-failure-and-retry.md`, `impl-review-04-phase04-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| P1 | Major | failure and retry, scope | `AGENTS.md` declared the v0.5.0 plan closed while phase 04 was still in progress and task 4.4 open; test could not catch it | fixed: AGENTS status set to in progress until close; consistency test reads plan frontmatter and phase table; closed status applied at plan close |
+| P2 | Minor | contract, failure and retry, scope | New UA/version test depended on ambient `WEATHER_NWS_USER_AGENT` and duplicated version literal | fixed: test clears env var; compares installed metadata version instead of hardcoded version |
+| P3 | Minor | contract | Decision-log ADR departure/qualification rows had no test enforcement | fixed: `test_decision_log_records_alert_departure_and_adr_review` asserts both provider-row qualification and close-time ADR review |
+| P4 | Minor | contract | README tool-registration snippet still showed one-arg `get_hourly_weather(location)` | fixed: snippet shows `hours`/`units` signature; test rejects old signature and tree typo |
+| P5 | Minor | contract | Stale-version negative assertion covered only examples/compose | fixed: negative `v0.4.0` assertions extended to README, QUICKSTART, module READMEs and compose |
+| P6 | Minor | contract, failure and retry | Fixture check mutated private `WeatherService._clock` | fixed: uses public `WeatherService(..., clock=...)` with NullStore |
+| P7 | Minor | contract, failure and retry, scope | Fixture server had two duplicated datasets instead of one transformed by request parameters; exact request accounting, params, baseline version, and network isolation unverified | fixed: one base dataset transformed by `timeformat=unixtime&forecast_hours` vs `forecast_days`; asserts exact paths/counts/query params and overlapping hours/temperatures; loopback-only getaddrinfo guard; new/baseline versions asserted |
+| P8 | Minor | contract | Demo fixture payloads duplicate test-suite fixtures | accepted: demo fixture is a standalone frozen oracle exercised by fixture_check; live/test contracts remain pinned by unit/contract tests |
+| P9 | Minor | contract, failure and retry | `tzdata` dependency test used exact string and vacuous `ZoneInfo is not None`; no package-fallback observation | fixed: startswith check plus subprocess with `reset_tzpath([])` and timeout |
+| P10 | Minor | contract | Manual record required sections/status coverage had no test | fixed: `test_demo_record_has_required_fields_and_status_coverage` pins fields, statuses, and measured numbers |
+| P11 | Minor | failure and retry | Verification client timeouts were shorter than server combined provider budgets | fixed: tool client uses 65s hourly/daily, 50s alerts, 35s geocode; live_smoke aligned in round 2 |
+| P12 | Minor | failure and retry | Legacy baseline subprocess had no timeout | fixed: subprocess timeout 120s |
+| P13 | Minor | failure and retry, scope | Oversize fixture body was invalid JSON so could not distinguish cap from decode failure | fixed: valid JSON padded >2 MiB; fixture check asserts typed unavailable supported true |
+| P14 | Minor | failure and retry | Demo record commands not self-contained; fixture command did not return to repo checkout | fixed: includes worktree cleanup/create/prune, explicit `cd` back to repo, executable unavailable-client command |
+| P15 | Minor | failure and retry | Close-time ADR row recorded before plan `adr_review`/task 4.4 | fixed: plan `adr_review: 2026-12-23` and plan Decision log entry added in same commit |
+| P16 | Minor | scope and composition | Tool test client assumed eager discovery and failed dynamic mode | fixed: detects dynamic `call_tool` catalog and dispatches all four tools via `call_tool` |
+| P17 | Minor | scope and composition | Kubernetes dynamic README architecture diagram still showed Open-Meteo only | fixed: diagram includes `Open-Meteo API + NWS API (api.weather.gov)`; docs test asserts it |
+| P18 | Nit | contract, failure and retry, scope | Egress lists omitted `api.open-meteo.com`; README dynamic option omitted `get_instructions`; provenance sentence overgeneralized; tree spacing; decision-log manifest wording | fixed: docs updated and clarified |
+| P19 | Nit | contract | Duplicate assertions and demo script formatting duplication | accepted: test-only/doc-script duplication is low upkeep; unique contract coverage retained |
+| P20 | Nit | contract, failure and retry | Prose assertions and measured byte literals are brittle | accepted: required by R9/R10 record evidence; kept minimal |
+
+## 2026-12-24 · impl-review · phase 04 · round 2 · passed
+Focused range: `b11973c..758815a` (whole phase `4e30eb7..b11973c` as context); round-2 findings fixed and verified in `a95c14b`; stop after round 2 per policy.
+Reviewers: failure and retry ✅ · scope and composition ✅ (fresh contexts; round 1 Majors closed)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-phase04-round2-failure-and-retry.md`, `impl-review-04-phase04-round2-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| P21 | Major | failure and retry, scope | Status-consistency test treated only `done` as closed and would fail on the repository convention `status: closed` | fixed: treats `done`/`closed` as closed and also asserts phase 04 table is `done`/`4/4`; plan closed using `closed` |
+| P22 | Major | failure and retry, scope | Demo record named commit `66a3449` and 354 tests while fixture numbers/assertions came from later tree | fixed: clean checkout and fixture checks rerun at `a95c14b`; record updated to `a95c14b`, 357 passed, and repo-root `cd` before fixture block |
+| P23 | Minor | failure and retry, scope | `live_smoke.py` kept 30s default for hourly/daily/geocode | fixed: default 65s and geocode 35s |
+| P24 | Minor | scope and composition | Fixture request assertions omitted timezone, coordinates, and unit params | fixed: asserts latitude/longitude, timezone, celsius/kmh/mm and geocoding count=10 for both versions |
+| P25 | Nit | failure and retry, scope | tzdata subprocess lacked timeout and redundant returncode assertion | fixed: timeout=30 and stderr assertion |
+| P26 | Nit | failure and retry | Fixture handler suppressed only BrokenPipeError | fixed: suppresses ConnectionResetError too |
+| P27 | Nit | failure and retry, scope | Phase/review bookkeeping still showed impl_review none | fixed: phase impl_review passed rounds 2 and review entries recorded |
+| P28 | Nit | failure and retry, scope | Direct getaddrinfo literal IP bypass, handler branch values, legacy global socket patch, brittle byte literals | accepted: current provider paths use aiohttp resolver; fixture_check pins request parameter values; subprocess exits after guard; byte literals are recorded evidence |
+

@@ -289,7 +289,7 @@ No data/cache migration: geocoding entries stay compatible; alerts are not cache
 | 01 | Shared foundations and rolling hourly forecast | done | 5/5 |
 | 02 | Daily forecasts | done | 4/4 |
 | 03 | Authoritative NWS weather alerts | done | 4/4 |
-| 04 | Docs, release, live verification, and final review | in-progress | 3/4 |
+| 04 | Docs, release, live verification, and final review | impl-reviewed | 4/4 |
 
 ## Decision log
 
