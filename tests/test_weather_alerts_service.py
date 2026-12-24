@@ -644,7 +644,22 @@ async def test_points_failures_return_unavailable_with_unknown_support(
         FakeNWSResponse(raw=b"SECRET_BAD_JSON"),
         FakeNWSResponse(raw=b"[]"),
         FakeNWSResponse(payload={}),
+        FakeNWSResponse(payload={"type": "UnexpectedResponse", "features": []}),
         FakeNWSResponse(payload={"features": "not-a-list"}),
+        FakeNWSResponse(
+            payload={
+                "type": "FeatureCollection",
+                "features": [{"properties": {"id": "missing-feature-type"}}],
+            }
+        ),
+        FakeNWSResponse(
+            payload={
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "UnexpectedFeature", "properties": {"id": "bad-feature-type"}}
+                ],
+            }
+        ),
         FakeNWSResponse(payload={"features": [123]}),
         FakeNWSResponse(payload={"features": [{"properties": {}}]}),
         FakeNWSResponse(payload={"features": [{"id": "ok", "properties": []}]}),

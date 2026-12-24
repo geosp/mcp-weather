@@ -90,9 +90,13 @@ class WeatherService:
         51: "Light drizzle",
         53: "Moderate drizzle",
         55: "Dense drizzle",
+        56: "Light freezing drizzle",
+        57: "Dense freezing drizzle",
         61: "Slight rain",
         63: "Moderate rain",
         65: "Heavy rain",
+        66: "Light freezing rain",
+        67: "Heavy freezing rain",
         71: "Slight snow",
         73: "Moderate snow",
         75: "Heavy snow",
@@ -104,6 +108,7 @@ class WeatherService:
         86: "Heavy snow showers",
         95: "Thunderstorm",
         96: "Thunderstorm with slight hail",
+        97: "Heavy thunderstorm",
         99: "Thunderstorm with heavy hail",
     }
 
@@ -394,6 +399,9 @@ class WeatherService:
                 epochs.append(epoch_to_utc(value, "hourly.time"))
             except ValueError as exc:
                 raise MalformedProviderPayloadError(str(exc)) from None
+        for previous, current in zip(epochs[:-1], epochs[1:], strict=True):
+            if current <= previous:
+                raise MalformedProviderPayloadError("hourly timestamps must be strictly increasing")
 
         temps = self._value_array(hourly_data, "temperature_2m")
         feels = self._value_array(hourly_data, "apparent_temperature")
@@ -529,6 +537,14 @@ class WeatherService:
                 parsed_times.append(epoch_to_utc(value, "daily.time"))
             except ValueError as exc:
                 raise MalformedProviderPayloadError(str(exc)) from None
+        provider_dates = [
+            format_fixed_offset_date(value, utc_offset_seconds) for value in parsed_times
+        ]
+        for previous, current in zip(provider_dates[:-1], provider_dates[1:], strict=True):
+            if current <= previous:
+                raise MalformedProviderPayloadError(
+                    "daily dates must be unique and strictly increasing"
+                )
 
         codes = self._value_array(daily_data, "weather_code")
         temps_max = self._value_array(daily_data, "temperature_2m_max")
@@ -551,7 +567,7 @@ class WeatherService:
             code = self._array_weather_code(codes, index)
             forecast.append(
                 DailyForecast(
-                    date=format_fixed_offset_date(parsed_times[index], utc_offset_seconds),
+                    date=provider_dates[index],
                     weather=self._format_weather_code(code),
                     weather_code=code,
                     temperature_max=Measurement(

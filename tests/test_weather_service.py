@@ -345,6 +345,11 @@ def test_validate_location_rejects_long_text() -> None:
 def test_format_weather_code_maps_known_unknown_missing() -> None:
     service = make_service()
     assert service._format_weather_code(2) == "Partly cloudy"
+    assert service._format_weather_code(56) == "Light freezing drizzle"
+    assert service._format_weather_code(57) == "Dense freezing drizzle"
+    assert service._format_weather_code(66) == "Light freezing rain"
+    assert service._format_weather_code(67) == "Heavy freezing rain"
+    assert service._format_weather_code(97) == "Heavy thunderstorm"
     assert service._format_weather_code(999) == "Unknown (999)"
     assert service._format_weather_code(None) is None
 
@@ -481,6 +486,8 @@ async def test_short_arrays_null_and_empty_time_is_valid(monkeypatch) -> None:
         {"time": "not-a-list"},
         {"time": ["bad-epoch"]},
         {"time": [True]},
+        {"time": [1, 1]},
+        {"time": [2, 1]},
         {"time": [], "temperature_2m": "not-a-list"},
         {"time": [1], "wind_direction_10m": "bad"},
     ],
@@ -1069,6 +1076,14 @@ async def test_daily_core_malformed_payloads_raise(monkeypatch) -> None:
     missing = base()
     missing.pop("daily")
     payloads.append(missing)
+    duplicate_date = base()
+    daily_times = duplicate_date["daily"]["time"]  # type: ignore[index]
+    duplicate_date["daily"]["time"] = [daily_times[0], daily_times[0] + 3600, *daily_times[2:]]  # type: ignore[index]
+    payloads.append(duplicate_date)
+    out_of_order = base()
+    daily_times = out_of_order["daily"]["time"]  # type: ignore[index]
+    out_of_order["daily"]["time"] = [daily_times[1], daily_times[0], *daily_times[2:]]  # type: ignore[index]
+    payloads.append(out_of_order)
     for mutate in [
         lambda p: p.__setitem__("daily", []),
         lambda p: p["daily"].__setitem__("time", "not-a-list"),

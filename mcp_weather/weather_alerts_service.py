@@ -192,6 +192,8 @@ def _map_alert(feature: Mapping[str, Any], properties: Mapping[str, Any]) -> Wea
 def _parse_alerts(data: dict[str, Any] | None) -> list[WeatherAlert]:
     if not isinstance(data, dict):
         raise MalformedProviderPayloadError("NWS alerts response must be an object")
+    if data.get("type") != "FeatureCollection":
+        raise MalformedProviderPayloadError("NWS alerts response must be a FeatureCollection")
     features = data.get("features")
     if not isinstance(features, list):
         raise MalformedProviderPayloadError("NWS alerts features must be a list")
@@ -200,6 +202,8 @@ def _parse_alerts(data: dict[str, Any] | None) -> list[WeatherAlert]:
     for feature in features:
         if not isinstance(feature, dict):
             raise MalformedProviderPayloadError("NWS alert feature must be an object")
+        if feature.get("type") != "Feature":
+            raise MalformedProviderPayloadError("NWS alert feature must be a Feature")
         properties = feature.get("properties")
         if not isinstance(properties, dict):
             raise MalformedProviderPayloadError("NWS alert properties must be an object")
