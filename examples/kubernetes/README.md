@@ -56,6 +56,14 @@ ansible-playbook cleanup-weather-mcp-mcp.yml
 
 ## Configuration
 
+NWS defaults are `WEATHER_NWS_ALERTS_URL=https://api.weather.gov/alerts/active`,
+`WEATHER_NWS_POINTS_URL=https://api.weather.gov/points`, and a package-version derived
+`WEATHER_NWS_USER_AGENT` (`mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)`). Override
+them in the container env only when needed. Alert lookups make up to three uncached upstream
+requests (fresh geocoding + up to two `api.weather.gov` requests) and bypass the geocoding cache,
+so pods need egress to `geocoding-api.open-meteo.com`, `api.open-meteo.com`, and
+`api.weather.gov`. Pin `v0.5.0` for this release's four-tool contract.
+
 Common variables (edit in `weather-mcp-mcp.yml`):
 
 ```yaml
@@ -88,7 +96,7 @@ GitHub Copilot ←→ VS Code MCP Extension ←→ HTTP ←→ K-Gateway (MCP Ba
                                                        ↓ /weather-mcp-dynamic/*
                                                    Weather Service (MCP, --mode http --no-auth)
                                                            ↓ HTTP
-                                                   Open-Meteo API
+                                                   Open-Meteo API + NWS API (api.weather.gov)
 ```
 
 ## Troubleshooting

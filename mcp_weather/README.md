@@ -7,6 +7,11 @@ features rather than by technical layers, making it easier to maintain and exten
 infrastructure (base classes, CLI, config, cache) comes from
 [mcp-service-kit](https://github.com/geosp/mcp-service-kit).
 
+Release 0.5.0 provides four tools with typed outputs: rolling hourly forecasts, daily forecasts,
+authoritative US NWS weather alerts with typed status/coverage, and geocoding. Forecast tools
+support explicit `metric`/`imperial`/`auto` units, offset-aware timestamps, provenance, and
+per-call `request_id`; alerts bypass the geocoding cache and are never cached.
+
 ## Architecture
 
 ```
@@ -18,14 +23,26 @@ mcp_weather/
 │   │   ├── models.py        # Feature-specific models
 │   │   ├── instructions.md  # Tool description for the AI
 │   │   └── tool.py          # MCP tool registration
+│   ├── daily_weather/       # get_daily_weather tool
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
+│   ├── weather_alerts/      # get_weather_alerts tool
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
 │   └── geocoding/           # geocode_location tool
 │       ├── models.py
 │       ├── instructions.md
 │       └── tool.py
 ├── shared/                  # Shared components
 │   ├── README.md
-│   └── models.py            # Shared models
-└── ...                      # config, services, server
+│   ├── models.py            # Shared models
+│   ├── time_utils.py        # Timezone, UTC clock, RFC 3339 formatting
+│   ├── units.py             # Unit profiles and provider metadata validation
+│   ├── correlation.py       # Per-call request correlation
+│   └── http_utils.py        # Bounded provider JSON reading
+└── ...                      # config, services (weather, alerts, geocoding), server
 ```
 
 ## Key Components
@@ -72,4 +89,4 @@ Common code used across features:
 
 - Feature-specific configuration
 - Feature testing framework
-- Additional weather features (daily forecasts, historical data, etc.)
+- Additional weather features (historical data, etc.)

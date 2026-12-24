@@ -25,6 +25,16 @@ _RAW_UNITS: dict[UnitSystem, dict[str, str]] = {
         "wind_direction_10m": "°",
         "cloud_cover": "%",
         "uv_index": "",
+        "temperature_2m_max": "°C",
+        "temperature_2m_min": "°C",
+        "apparent_temperature_max": "°C",
+        "apparent_temperature_min": "°C",
+        "precipitation_sum": "mm",
+        "precipitation_probability_max": "%",
+        "wind_speed_10m_max": "km/h",
+        "wind_gusts_10m_max": "km/h",
+        "wind_direction_10m_dominant": "°",
+        "uv_index_max": "",
     },
     "imperial": {
         "temperature_2m": "°F",
@@ -41,6 +51,16 @@ _RAW_UNITS: dict[UnitSystem, dict[str, str]] = {
         "wind_direction_10m": "°",
         "cloud_cover": "%",
         "uv_index": "",
+        "temperature_2m_max": "°F",
+        "temperature_2m_min": "°F",
+        "apparent_temperature_max": "°F",
+        "apparent_temperature_min": "°F",
+        "precipitation_sum": "inch",
+        "precipitation_probability_max": "%",
+        "wind_speed_10m_max": "mp/h",
+        "wind_gusts_10m_max": "mp/h",
+        "wind_direction_10m_dominant": "°",
+        "uv_index_max": "",
     },
 }
 
@@ -74,6 +94,57 @@ _SECTION_KEYS: dict[str, tuple[str, ...]] = {
         "wind_direction_10m",
         "cloud_cover",
         "uv_index",
+    ),
+    "daily": (
+        "temperature_2m_max",
+        "temperature_2m_min",
+        "apparent_temperature_max",
+        "apparent_temperature_min",
+        "precipitation_sum",
+        "precipitation_probability_max",
+        "wind_speed_10m_max",
+        "wind_gusts_10m_max",
+        "wind_direction_10m_dominant",
+        "uv_index_max",
+    ),
+}
+
+_REQUIRED_KEYS_BY_SECTION: dict[str, frozenset[str]] = {
+    "current": frozenset(
+        {
+            "temperature_2m",
+            "apparent_temperature",
+            "precipitation",
+            "rain",
+            "showers",
+            "snowfall",
+            "wind_speed_10m",
+            "wind_gusts_10m",
+        }
+    ),
+    "hourly": frozenset(
+        {
+            "temperature_2m",
+            "apparent_temperature",
+            "precipitation",
+            "rain",
+            "showers",
+            "snowfall",
+            "snow_depth",
+            "wind_speed_10m",
+            "wind_gusts_10m",
+        }
+    ),
+    "daily": frozenset(
+        {
+            "temperature_2m_max",
+            "temperature_2m_min",
+            "apparent_temperature_max",
+            "apparent_temperature_min",
+            "precipitation_sum",
+            "wind_speed_10m_max",
+            "wind_gusts_10m_max",
+        }
     ),
 }
 
@@ -162,21 +233,11 @@ def validate_provider_units(
 ) -> None:
     """Validate Open-Meteo unit metadata for the requested unit system."""
     expected = _RAW_UNITS[system]
-    required_keys = {
-        "temperature_2m",
-        "apparent_temperature",
-        "precipitation",
-        "rain",
-        "showers",
-        "snowfall",
-        "snow_depth",
-        "wind_speed_10m",
-        "wind_gusts_10m",
-    }
     for section in sections:
         units = data.get(f"{section}_units")
         if not isinstance(units, Mapping):
             raise MalformedProviderPayloadError(f"missing {section}_units metadata")
+        required_keys = _REQUIRED_KEYS_BY_SECTION[section]
         for key in _SECTION_KEYS[section]:
             expected_unit = expected[key]
             if key in required_keys or key in units:

@@ -1,8 +1,86 @@
 # Weather MCP Server - Project Structure
 
-An MCP server that provides weather forecasts and geocoding via the free Open-Meteo API.
+An MCP server that provides hourly and daily weather forecasts and geocoding via the free
+Open-Meteo API, plus authoritative US National Weather Service (NWS) active weather alerts.
 It is built on [mcp-service-kit](https://github.com/geosp/mcp-service-kit), which supplies the
 server base classes, CLI and configuration.
+
+## Tools and Contracts
+
+The server exposes four tools. Results are typed `structuredContent` validated against each
+tool's output schema; failures use the kit structured error envelope (`invalid_arguments`,
+`tool_error`, or `internal_error`).
+
+| Tool | Inputs | Horizon / bounds | Units | Notes |
+| --- | --- | --- | --- | --- |
+| `get_hourly_weather` | `location`, `hours`, `units` | 1-48 hours, default 12; rolling upcoming local-hour horizon | `metric`, `imperial`, or explicit `auto` | Current conditions plus upcoming hourly records; timestamps offset-aware; nullable weather/time fields |
+| `get_daily_weather` | `location`, `days`, `units` | 1-16 days, default 7 | `metric`, `imperial`, or explicit `auto` | Daily aggregates; `date` uses provider request-time offset; sunrise/sunset use IANA timezone; no `current_source` |
+| `get_weather_alerts` | `location` | US NWS point coverage | n/a | Typed `success`, `unavailable`, or `unsupported`; `alerts` is null unless `success`; up to three uncached upstream requests |
+| `geocode_location` | `location` | n/a | n/a | Cached location resolution with `request_id` |
+
+### Units and timestamps
+
+- Units are explicit: `metric` (default), `imperial`, or explicit opt-in `auto` (`auto` uses
+  imperial for US country codes/legacy US country names and metric otherwise). Each result
+  reports the effective `unit_system`, and each numeric field reports its display unit and
+  preserves provider precision. Raw provider unit metadata is validated before relabeling;
+  mismatches fail internally rather than silently mislabeling values.
+- `retrieved_at` is UTC RFC 3339 `Z`; hourly/current timestamps are offset-aware in the resolved
+  IANA timezone; daily `date` labels preserve the provider's intended local calendar date while
+  `sunrise`/`sunset` are converted with IANA rules. Nullable `weather`, `weather_code`, and
+  current `time` fields preserve missing values; unknown WMO codes render as `Unknown (<code>)`.
+- Forecast responses include provenance (`forecast_source`, `data_source`; daily omits
+  `current_source`); all four successful and typed alert results include `request_id`; responses
+  include `timezone`, resolved `coordinates`, and `requested_hours`/`requested_days` or
+  `provider`/`coverage` for alerts.
+
+### Weather alert status and safety semantics
+
+- `get_weather_alerts` returns `status`: `success` (verified NWS point support and active-alert
+  lookup completed; `alerts` is a list, possibly empty), `unavailable` (support could not be
+  verified or the lookup failed/timed out/malformed/oversized; `alerts` is null), or
+  `unsupported` (valid NWS `InvalidPoint` Problem Details; `coverage.supported` is false and
+  `alerts` is null).
+- `coverage` identifies provider `NWS` and fixed scope:
+  "US National Weather Service active alerts by point (county and forecast zones); not
+  exhaustive of all official products". Missing/invalid optional metadata
+  (`office`/`forecast_zone`/`county`) does not invalidate support; `timezone` is resolved from
+  valid `/points` `timeZone`, then valid location IANA timezone, else null.
+- Alert records preserve official `id`, `event`, `severity`, `urgency`, `certainty`, `headline`,
+  `description`, `instruction`, `area_desc`, `status`, `message_type`, `sent`, `effective`,
+  `onset`, `ends`, `expires`, `sender_name`, `source_url` (`web`), and `source_id` (`@id` else
+  feature id) without truncation; geometry is not returned. Results are ordered by severity rank
+  (Extreme, Severe, Moderate, Minor, missing/empty/`unknown`, then other casefold), urgency rank
+  (Immediate, Expected, Future, Past, missing/empty/`unknown`, then other), alert id casefold,
+  then provider order. Future-onset watches and distinct `ends` vs `expires` are retained; `ends`
+  is expected event end while `expires` is information expiry.
+- Never say "no active alerts" unless `status` is `success` with an empty `alerts` list; never
+  infer an all-clear from `get_hourly_weather` or `get_daily_weather`, which contain no alert
+  data. Use the issuing authority's guidance and report scoped coverage rather than promising
+  exhaustive safety information. A typed `unavailable`/`unsupported` result means alerts could
+  not be checked, not that conditions are safe.
+- Alerts are not cached. Each alert call performs up to three uncached upstream requests: one
+  fresh geocoding lookup (bypassing and leaving the geocoding cache untouched) plus up to two
+  NWS requests (`/points/{lat},{lon}` then `/alerts/active?point=lat,lon`). Zero NWS requests
+  occur when location validation or geocoding fails. NWS requests send the configured
+  `User-Agent` and `Accept: application/geo+json`, use per-request 10s total / 5s connect
+  timeouts, one overall 15s deadline, and a 2 MiB bounded response cap; oversized responses are
+  treated as `unavailable`, never truncated.
+
+### Limitations
+
+- Daily aggregates use Open-Meteo's fixed request-time UTC offset and 24-hour windows rather
+  than tracking DST transitions within the horizon. Daily `date` labels preserve the provider's
+  intended calendar dates; sunrise/sunset instants use IANA rules. Horizons crossing a DST
+  transition can have shifted provider aggregation windows; this limitation is documented in
+  the daily tool instructions and is not corrected by client re-aggregation.
+- NWS coverage is scoped to US county and forecast zones and does not include every official
+  product (for example SPC SEL text). It is not a global alert provider.
+- Alert provider outages/malformed payloads return typed `unavailable`; invalid location or
+  geocoding failures raise `tool_error`; malformed geocoding data and unexpected bugs return
+  `internal_error`. Geolocation timezone may be null when unresolved.
+- Hourly/daily forecasts are Open-Meteo model forecasts, not station observations or official
+  warnings; daily weather codes represent the day's most severe forecast condition.
 
 > **Building your own MCP server?** Start from
 > [mcp-service-kit](https://github.com/geosp/mcp-service-kit) rather than this repository.
@@ -25,6 +103,7 @@ cd mcp-weather
 
 # Install in development mode (pulls mcp-service-kit v0.4.1 from GitHub)
 uv sync --locked
+# Version 0.5.0 adds daily forecasts, authoritative NWS alerts, units/auto, and typed outputs
 
 # Or, to use Redis as the cache backend
 uv sync --locked --extra redis
@@ -53,7 +132,21 @@ MCP_REDIS_PORT=6379
 Geocoding results are cached in memory by default, so no Redis is needed. With
 `WEATHER_CACHE_BACKEND=redis`, the cache is shared between processes and survives restarts; if
 Redis is unreachable the server keeps working without caching (a single warning is logged).
-See the [Environment Variables Reference](#environment-variables-reference) for the full list.
+
+NWS settings (defaults shown) are optional overrides:
+
+```bash
+# WEATHER_NWS_ALERTS_URL=https://api.weather.gov/alerts/active
+# WEATHER_NWS_POINTS_URL=https://api.weather.gov/points
+# WEATHER_NWS_USER_AGENT="mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)"
+```
+
+The default `WEATHER_NWS_USER_AGENT` is derived from the installed package version
+(`mcp-weather/{version} (https://github.com/geosp/mcp-weather)`, falling back to `0.0.0` when
+package metadata is unavailable). Alert lookups require outbound access to
+`geocoding-api.open-meteo.com` (fresh geocoding) and `api.weather.gov`; forecast lookups use
+`geocoding-api.open-meteo.com` and `api.open-meteo.com`. No API key is required for Open-Meteo
+or NWS. See the [Environment Variables Reference](#environment-variables-reference) for the full list.
 
 ### Run with Docker Compose
 
@@ -71,7 +164,7 @@ docker compose down
 | `MCP_WEATHER_VERSION` | Runs |
 |---|---|
 | unset (default) | This checkout, mounted read-only, with the versions pinned in `uv.lock`. Code edits take effect on `docker compose restart`. |
-| a release tag, e.g. `v0.4.0` | That tag from GitHub, the same way the Kubernetes manifests run it |
+| a release tag, e.g. `v0.5.0` | That tag from GitHub, the same way the Kubernetes manifests run it |
 
 Other settings: `MCP_PORT` (host port, default `3001`), `LOG_LEVEL`, and `MCP_PUBLISH_ADDR`. The
 server has no authentication, so it is published on `127.0.0.1` only; set
@@ -120,24 +213,41 @@ MCP supports two primary transport methods, each with different characteristics:
 
 ### How Our Weather Service Works
 
-The service exposes two tools to AI assistants:
+The service exposes four tools to AI assistants:
 
-- `get_hourly_weather(location)` - current conditions and an hourly forecast
-- `geocode_location(location)` - coordinates and timezone for a place name
+- `get_hourly_weather(location, hours=12, units="metric")` - current conditions and the upcoming
+  rolling hourly horizon (1-48 hours)
+- `get_daily_weather(location, days=7, units="metric")` - multi-day daily aggregates (1-16 days)
+- `get_weather_alerts(location)` - authoritative US NWS active alerts with typed
+  `success`/`unavailable`/`unsupported` status and coverage metadata
+- `geocode_location(location)` - coordinates, timezone, and `request_id` for a place name
+
+`units` accepts `metric`, `imperial`, or explicit `auto`; `auto` selects imperial for US
+locations and metric otherwise. Hourly forecasts are rolling upcoming local hours (not
+midnight-sliced); daily records start with today's local provider date. Sunrise/sunset use IANA
+timezone rules while daily `date` labels preserve the provider's fixed-offset date. Forecast
+tools contain no alert data and never justify "no alerts"; use `get_weather_alerts` for warnings,
+severe-weather or safety questions, and briefings that make alert claims. Alert lookups bypass
+the geocoding cache, perform up to three uncached upstream requests (fresh geocoding + up to two
+NWS calls), and are never cached.
 
 Workflow for a weather request:
 
 1. **Tool Registration**: The service registers its tools with metadata and parameter schemas
 2. **Tool Invocation**: When GitHub Copilot calls a tool, the request is processed by FastMCP
 3. **Weather Retrieval**: The service:
-   - Parses the location input
-   - Checks the cache for location coordinates
-   - If not cached, geocodes the location using the Open-Meteo API
-   - Retrieves current weather and forecast from the Open-Meteo API
-   - Formats the response with human-readable descriptions
-4. **Response**: Typed weather data is returned as MCP `structuredContent` validated against the
-   tool's output schema. Failures use the kit's structured error envelope (`invalid_arguments`,
-   `tool_error`, or `internal_error`).
+   - Parses and validates the location input (empty/whitespace/over-100-character locations fail
+     with `Invalid location` before provider work)
+   - Checks the cache for location coordinates (forecast/geocode tools); alert lookups fetch
+     geocoding fresh with `use_cache=False`
+   - If not cached (or bypassed), geocodes the location using the Open-Meteo API
+   - Retrieves current/hourly or daily data from the Open-Meteo API, or verifies NWS point
+     support and retrieves active alerts from api.weather.gov
+   - Formats typed responses with units, provenance, timestamps, and correlation IDs
+4. **Response**: Typed weather/alert data is returned as MCP `structuredContent` validated against
+   the tool's output schema. Failures use the kit's structured error envelope
+   (`invalid_arguments`, `tool_error`, or `internal_error`); alert provider failures instead
+   return typed `unavailable`/`unsupported` results with null `alerts`.
 
 Caching is transparent to the client and doesn't affect the protocol's stateless nature.
 
@@ -161,7 +271,8 @@ Layering:
 FastMCP (protocol + transports)
   └── mcp-service-kit (BaseMCPServer, CLI, config, cache)
         └── mcp_weather (WeatherMCPServer, WeatherMCPService, tools)
-              └── WeatherService / GeocodingService → Open-Meteo API
+              ├── WeatherService / GeocodingService → Open-Meteo API
+              └── WeatherAlertsService → api.weather.gov (NWS)
 ```
 
 ### Integration with GitHub Copilot
@@ -206,11 +317,12 @@ The repository includes `.vscode/mcp.json` with two entries:
    - `WeatherMCPService` extends `BaseService`: creates the cache and services, registers the tools
    - `main` is built with `create_main_with_modes()`
 
-2. **Service Layer (`weather_service.py`, `geocoding_service.py`)**:
-   - Business logic for geocoding and weather retrieval from Open-Meteo
-   - Raises `ToolError` for API and network failures
+2. **Service Layer (`weather_service.py`, `geocoding_service.py`, `weather_alerts_service.py`)**:
+   - Business logic for Open-Meteo geocoding/weather and NWS alerts
+   - Expected provider/location failures raise `ToolError`; alert provider failures return typed
+     `unavailable`/`unsupported` results
 
-3. **Feature Modules (`features/hourly_weather/`, `features/geocoding/`)**:
+3. **Feature Modules (`features/hourly_weather/`, `features/daily_weather/`, `features/weather_alerts/`, `features/geocoding/`)**:
    - `tool.py` - MCP tool registration
    - `models.py` - feature data models
    - `instructions.md` - the tool description shown to the AI
@@ -227,7 +339,11 @@ Tools are registered with FastMCP, and their docstrings are loaded from each fea
 ```python
 @mcp.tool()
 @inject_docstring(lambda: load_instruction("instructions.md", __file__))
-async def get_hourly_weather(location: str) -> WeatherResponse:
+async def get_hourly_weather(
+    location: str,
+    hours: Annotated[StrictInt, Field(ge=1, le=48)] = 12,
+    units: Literal["metric", "imperial", "auto"] = "metric",
+) -> WeatherResponse:
     ...
 ```
 
@@ -272,7 +388,7 @@ uv run mcp-weather --mode http --no-auth --log-level DEBUG
 - **--port**: Port to bind to in HTTP mode (default: 3000)
 - **--log-level**: DEBUG, INFO (default), WARNING or ERROR
 - **--no-auth**: Disable authentication in HTTP mode; required here because no auth provider is configured
-- **--tool-discovery**: `eager` (default here) or `dynamic` (progressive `search_tools`/`call_tool`)
+- **--tool-discovery**: `eager` (default here) or `dynamic` (progressive `search_tools`/`call_tool`/`get_instructions`)
 
 ### Scripts
 
@@ -286,7 +402,10 @@ uv run mcp-weather --mode http --no-auth --log-level DEBUG
 ./test-mcp.sh "Vancouver, Canada"
 ```
 
-`./test-mcp.sh` runs `tools/test_weather_mcp_client.py`. It connects to `$MCP_URL`
+`./test-mcp.sh` runs `tools/test_weather_mcp_client.py`, which lists all four tools and exercises
+`get_hourly_weather`, `get_daily_weather`, `get_weather_alerts`, and `geocode_location` (printing
+effective units, forecast horizons, and alert status/coverage without treating typed
+`unavailable`/`unsupported` as a crash). It connects to `$MCP_URL`
 (default `http://localhost:3000/mcp`, or pass `--url`) and sends `$MCP_TOKEN` (or `--token`)
 as a Bearer token only if one is given, e.g. when testing through a gateway that requires it:
 
@@ -299,10 +418,11 @@ uv run python tools/test_weather_mcp_client.py --url http://localhost:3000/mcp "
 ```
 mcp_weather/
 ├── __init__.py              # Package exports and metadata
-├── config.py                # AppConfig (kit server config, cache backend, Open-Meteo URLs)
+├── config.py                # AppConfig (kit server config, cache backend, Open-Meteo/NWS URLs and NWS User-Agent)
 ├── location_data.py         # LocationData geocoding cache record
 ├── models.py                # Compatibility re-exports of canonical models
 ├── weather_service.py       # Weather API client (Open-Meteo)
+├── weather_alerts_service.py # NWS point verification and active alerts client
 ├── geocoding_service.py     # Geocoding API client (Open-Meteo)
 ├── server.py                # WeatherMCPServer / WeatherMCPService, entry point
 ├── README.md                # Feature-based architecture documentation
@@ -313,15 +433,27 @@ mcp_weather/
 │   │   ├── models.py
 │   │   ├── instructions.md
 │   │   └── tool.py
+│   ├── daily_weather/       # get_daily_weather tool
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
+│   ├── weather_alerts/      # get_weather_alerts tool (NWS)
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
 │   └── geocoding/           # geocode_location tool
 │       ├── models.py
 │       ├── instructions.md
 │       └── tool.py
 └── shared/                  # Shared components
     ├── README.md
-    └── models.py            # Shared models (measurements, wind, coordinates, location request)
+    ├── models.py            # Shared models (measurements, wind, coordinates, location request)
+    ├── time_utils.py        # UTC clock, IANA validation, RFC 3339/offset-aware formatting
+    ├── units.py             # Unit profiles and provider metadata validation
+    ├── correlation.py       # Per-call request correlation
+    └── http_utils.py        # Bounded 2 MiB provider JSON reader
 
-tools/test_weather_mcp_client.py   # MCP test client (used by test-mcp.sh)
+tools/test_weather_mcp_client.py   # MCP test client (used by test-mcp.sh) covering all four tools
 examples/kubernetes/               # Kubernetes deployment examples
 ```
 
@@ -330,11 +462,17 @@ examples/kubernetes/               # Kubernetes deployment examples
 ```
 mcp_weather/server.py
 ├── mcp_service_kit (BaseMCPServer, BaseService, create_main_with_modes; create_redis_store for the Redis backend)
-├── config.py (AppConfig)
-├── weather_service.py / geocoding_service.py (business logic)
+├── config.py (AppConfig, WeatherAPIConfig incl. WEATHER_NWS_* settings)
+├── weather_service.py / geocoding_service.py / weather_alerts_service.py (business logic)
 ├── features/hourly_weather/tool.py
 │   ├── weather_service.py
 │   └── hourly_weather/models.py
+├── features/daily_weather/tool.py
+│   ├── weather_service.py
+│   └── daily_weather/models.py
+├── features/weather_alerts/tool.py
+│   ├── weather_alerts_service.py
+│   └── weather_alerts/models.py
 └── features/geocoding/tool.py
     ├── geocoding_service.py
     └── geocoding/models.py
@@ -344,7 +482,7 @@ mcp_weather/server.py
 
 - **config.py** - typed configuration from environment variables; no business logic
 - **models.py** - Pydantic request/response schemas; no business logic
-- **weather_service.py / geocoding_service.py** - API clients, data transformation, WMO code translation; no transport concerns
+- **weather_service.py / geocoding_service.py / weather_alerts_service.py** - API clients, data transformation, WMO code translation, NWS status classification; no transport concerns
 - **features/*/tool.py** - MCP tool registration only
 - **server.py** - wires config, cache, services and tools into the mcp-service-kit server
 
@@ -364,9 +502,12 @@ class WeatherMCPServer(BaseMCPServer):
 cache = self._create_cache()  # memory, redis or none, from WEATHER_CACHE_BACKEND
 self.geocoding_service = GeocodingService(self.config.weather_api.geocoding_url, cache)
 self.weather_service = WeatherService(self.config.weather_api, cache)
+self.alerts_service = WeatherAlertsService(self.config.weather_api, self.geocoding_service)
 
 # WeatherMCPService.register_mcp_tools()
 hourly_weather.tool.register_tool(mcp, self.weather_service)
+daily_weather.tool.register_tool(mcp, self.weather_service)
+weather_alerts.tool.register_tool(mcp, self.alerts_service)
 geocoding.tool.register_tool(mcp, self.geocoding_service)
 ```
 
@@ -390,6 +531,9 @@ geocoding.tool.register_tool(mcp, self.geocoding_service)
 | `MCP_REDIS_TIMEOUT` | Timeout per Redis operation, in seconds | `10.0` |
 | `WEATHER_GEOCODING_URL` | Open-Meteo geocoding URL | `https://geocoding-api.open-meteo.com/v1/search` |
 | `WEATHER_API_URL` | Open-Meteo weather URL | `https://api.open-meteo.com/v1/forecast` |
+| `WEATHER_NWS_ALERTS_URL` | NWS active alerts URL | `https://api.weather.gov/alerts/active` |
+| `WEATHER_NWS_POINTS_URL` | NWS point metadata URL | `https://api.weather.gov/points` |
+| `WEATHER_NWS_USER_AGENT` | NWS User-Agent header (derived from package version by default) | `mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)` |
 
 CLI arguments (`--host`, `--port`, `--no-auth`, `--tool-discovery`) override the corresponding variables when given.
 When the server is started with the `mcp-weather` command, `--mode` (default `stdio`) always
@@ -399,6 +543,6 @@ sets the transport, so use `--mode http --no-auth` rather than `MCP_TRANSPORT` t
 
 - **Location Intelligence**: Smart handling of ambiguous locations (e.g., distinguishing "Paris, France" from "Paris, Texas")
 - **Weather Code Translation**: Converting numeric weather codes to human-readable descriptions
-- **Error Resilience**: No external services needed beyond Open-Meteo; failures use structured kit error codes with fixed safe messages
-- **Caching Strategy**: Only coordinates are cached, so weather data is always current
-- **Stateless Design**: Each request is self-contained for horizontal scalability
+- **Error Resilience**: Forecasts use Open-Meteo and alerts use NWS; expected failures use structured kit error codes and fixed safe messages, while alert provider failures return typed unavailable/unsupported results with null alerts
+- **Caching Strategy**: Only geocoding coordinates are cached; weather data is always fresh, alerts are never cached, and alert lookups bypass the geocoding cache
+- **Stateless Design**: Each request is self-contained for horizontal scalability; per-call request IDs correlate logs and responses

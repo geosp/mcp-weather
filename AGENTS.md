@@ -6,7 +6,7 @@ Shared instructions for every coding agent working in this repository. Claude Co
 
 Weather forecast MCP server using Open-Meteo, built on mcp-service-kit
 
-**Status:** repository setup is done; the mcp-service-kit v0.4.1 upgrade plan in `docs/plans/2026-12-21-mcp-service-kit-upgrade/` is closed. Update this line whenever a plan closes.
+**Status:** repository setup is done; the mcp-service-kit v0.4.1 upgrade plan in `docs/plans/2026-12-21-mcp-service-kit-upgrade/` is closed; the v0.5.0 forecast/alerts/units plan in `docs/plans/2026-12-22-forecast-alerts-units/` is closed. Update this line whenever a plan closes.
 
 ## Read this first
 
@@ -49,6 +49,12 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv run .agents/sync_agents.py --check
+```
+
+Relock dependencies with the CI-pinned uv version after changing dependencies or the project version:
+
+```bash
+uvx --from uv==0.13.5 uv lock
 ```
 
 Before the first review round of a phase, run the checks once from a clean checkout with only the documented setup. Run reviewer subagents one at a time and save each report before starting the next; the token-budget rules are in [docs/reviews/README.md](docs/reviews/README.md).
