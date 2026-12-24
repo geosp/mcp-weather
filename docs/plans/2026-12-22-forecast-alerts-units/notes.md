@@ -256,3 +256,10 @@ justification recorded) plus fixture-backed mapped multi-alert payload and overs
 raw arrays, duplicated values, or compact format. Final review runs profile contract lens, records
 owner-requested failure/scope lenses in `reviews.md`, saves fresh reports, and uses `github-pr` for
 the PR linked `Closes #7`; merge/tag/publication stay owner-only.
+
+## Close-time ADR review (2026-12-23 pre-close / 2026-12-24 close)
+
+ADR-0002 remains accepted for forecast/geocoding error handling. NWS alert typed
+`unavailable`/`unsupported` results with null alerts are the narrow recorded departure from its
+provider-failure rule, qualified in `docs/decision-log.md` and recorded in plan frontmatter
+`adr_review: 2026-12-23`; no superseding ADR is opened.

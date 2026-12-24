@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: Docs, release, live verification, and final review
-status: impl-reviewed
+status: done
 branch: feat/7-docs-release
 base: 4e30eb7760d32ae227c4c03f182527ba2bf6412b
 delivers: [R9, R10]

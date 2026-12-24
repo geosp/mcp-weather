@@ -1,8 +1,8 @@
 ---
 title: Forecast timing, daily forecasts, alerts, units, and metadata
-status: in-progress
+status: closed
 created: 2026-12-22
-updated: 2026-12-23
+updated: 2026-12-24
 risk: rigorous
 triggers: [architecture, public-contract]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
@@ -289,11 +289,10 @@ No data/cache migration: geocoding entries stay compatible; alerts are not cache
 | 01 | Shared foundations and rolling hourly forecast | done | 5/5 |
 | 02 | Daily forecasts | done | 4/4 |
 | 03 | Authoritative NWS weather alerts | done | 4/4 |
-| 04 | Docs, release, live verification, and final review | impl-reviewed | 4/4 |
+| 04 | Docs, release, live verification, and final review | done | 4/4 |
 
 ## Decision log
 
-- 2026-12-23 · Close-time ADR review: ADR-0002 remains accepted for forecast/geocoding error handling; NWS alert typed `unavailable`/`unsupported` results are the narrow recorded departure qualified in `docs/decision-log.md`, and no superseding ADR is opened.
 - 2026-12-23 · Design review round 6 fixes applied: clear D2 status grammar, hours+2/boundary task consistency, FeatureCollection/200 shape validation, bounded-read/JSON-decode network taxonomy, 2 MiB streaming cap, three-upstream request accounting, country_code normalization, phase 1 tzdata check, and two earlier decision-log rows; no additional rounds per owner direction to avoid impractical edge-case obsession.
 - 2026-12-23 · Design review round 5 fixes applied: restored Provenance term, provider-intended daily date contract, authoritative schema inventory/new HourlyWeatherRequest, invalid IANA normalization, alert fresh geocoding cache bypass, hours+2 buffer with realistic DST limitation, fixture geocoding, fixed internal links, and practical minor cleanups; plan remains `changes-requested` pending round 6.
 
