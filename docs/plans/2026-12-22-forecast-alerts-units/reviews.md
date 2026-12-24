@@ -1,0 +1,273 @@
+# Reviews · Forecast timing, daily forecasts, alerts, units, and metadata
+
+## 2026-12-22 · design-review · plan · round 1 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ · zoom out ✅ (run sequentially in fresh contexts)
+
+Commit reviewed: `c40dfa0d2b8cfdeffc38ea89201e34f0ab1578c1`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-01-fresh-reader.md`, `design-review-01-codebase-fit.md`, `design-review-01-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| F1 | Major | fresh reader, codebase fit, zoom out | Summary says the catalog "stays four tools" while the current server exposes two and adds daily/alerts | fixed: Summary, What changes |
+| F2 | Major | fresh reader, codebase fit, zoom out | R7 says "`unavailable` or typed failure" while R5/D7 require `status: unavailable` and `alerts: null` | fixed: R7, D7 |
+| F3 | Major | fresh reader | R6 requires deterministic severity/urgency ordering but the plan does not state the ranks/tie-breaks; `None` handling is unspecified | fixed: R6, D2, notes D7 |
+| F4 | Major | fresh reader | R9 live smoke check/output-size comparison lacks location, format, measurement method, and bound; demo fields incomplete | fixed: R10, phase 4 task 4.3, notes D9 |
+| F5 | Major | fresh reader | D1–D8 defer too much behavior to notes; validation rules/headers/defaults/ordering are not checkable from plan.md alone | fixed: D1-D8 include key behavior in plan.md |
+| F6 | Major | fresh reader | R9 final bullet chains tests, docs, version, live smoke, output comparison, and determinism into one rule | fixed: split R9/R10 scenario rules |
+| F7 | Major | codebase fit, zoom out | R9/task 3.3 require dynamic mode to list the four tools, contradicting kit discovery and ADR-0001 | fixed: R9/R10 catalog scenario, phase 3 task 3.3 |
+| F8 | Major | codebase fit, zoom out | Existing raw upstream-body logging remains and log correlation/redaction has no task or test | fixed: phase 1 tasks 1.3/1.4, phase 3 task 3.2, notes D5 |
+| F9 | Major | codebase fit, zoom out | Alert invalid-location/geocoding `tool_error` and alert-outage forecast isolation lack named tests | fixed: phase 3 task 3.3 verification |
+| F10 | Minor | codebase fit, zoom out | `country_code` is added to `LocationData` without a task to populate, validate, or cache-round-trip it | fixed: phase 1 task 1.1, notes D3/D4 |
+| F11 | Minor | codebase fit, zoom out | D4 model inventory omits current `uv_index` required by R4/probes | fixed: notes D4, phase 1 task 1.2 |
+| F12 | Minor | codebase fit, zoom out | Nullable `weather` and missing wind-direction behavior change existing schema/default contract without being recorded | fixed: Assumptions, notes D4/D6, phase 1 task 1.2 |
+| F13 | Minor | codebase fit, zoom out | Alert provider failures depart from ADR-0002 without a recorded decision-log/ADR note | fixed: D7, notes D7, plan Decision log |
+| F14 | Minor | codebase fit, zoom out | "Short arrays yield nulls" vs "malformed core data fails" is undefined and conflicts with the old empty-forecast test | fixed: R1, D1, notes D1, phase 1 task 1.3 |
+| F15 | Minor | codebase fit, zoom out | Extending the outbound HTTP guard to alert modules is only in Risks, not a task | fixed: phase 3 task 3.2 |
+| F16 | Minor | codebase fit, zoom out | Task 1.5 names a nonexistent README doc-scan list instead of `tests/test_docs.py` `LAUNCH_DOCS` | fixed: phase 1 task 1.5 |
+| F17 | Minor | codebase fit, zoom out | Task 4.4 requests contract/failure/scope review against the `small` contract-only profile; no owner waiver/request recorded | fixed: phase 4 task 4.4 |
+| F18 | Minor | codebase fit, zoom out | Phase `delivers` metadata claims requirements completed in later phases | fixed: phase frontmatter delivers |
+| F19 | Minor | zoom out | `coverage.supported` semantics are undefined when `/points` fails/malformed | fixed: R5, Terms, notes D2/D4 |
+| F20 | Minor | zoom out | `current_age_seconds` null/future behavior lacks a named test | fixed: phase 1 task 1.3 verification |
+| F21 | Minor | zoom out | Unit-metadata mismatch guarantee lacks a named mismatch test | fixed: phase 1 task 1.3, phase 2 task 2.2 verification |
+| F22 | Minor | fresh reader | Project-specific terms/components (eager/dynamic discovery, mcp-service-kit, error taxonomy, cache/legacy entries, outbound guard, middleware) are used without definition | fixed: Terms expanded |
+| F23 | Minor | fresh reader | `request_id` scope differs between R8 and Assumptions; clarify all four tool responses | fixed: R8, Assumptions, D4 |
+| F24 | Nit | fresh reader | Terms `coverage` leaves `{lat},{lon}` formatting unexplained | fixed: Terms Coverage |
+| F25 | Nit | fresh reader | "Horizon" is used for daily ranges while Terms defines only rolling hourly horizon | fixed: Terms Horizon |
+| F26 | Nit | fresh reader | Repeated facts/requirement length in Summary, R7/R8, and duplication across sections | fixed: plan trimmed/split R9-R10 |
+| F27 | Nit | codebase fit, zoom out | `notes.md` D1 lists unused `precipitation_hours` daily variable | fixed: notes D1 removed precipitation_hours |
+| F28 | Nit | codebase fit, zoom out | Geocoding instructions are not updated for the new `request_id` field | fixed: phase 1 task 1.4, phase 4 task 4.1 |
+| F29 | Nit | codebase fit, zoom out | `notes.md` D7 alert tie-break wording ("id/provider order") is ambiguous | fixed: notes D7 exact tie-break |
+| F30 | Nit | codebase fit, zoom out | `notes.md` alert field mapping uses semantic names rather than exact NWS keys | fixed: notes D4 NWS key mapping |
+| F31 | Nit | zoom out | ADR-0001 title/context still describes a two-tool catalog; record that it remains in force or revisit at close | fixed: Assumptions and Links ADR-0001 note |
+| F32 | Nit | zoom out | Output-size comparison covers only hourly `hours=12`, not alert payloads, and has no stated threshold/decision | fixed: R10, phase 4 task 4.3, notes D9 |
+
+## 2026-12-22 · design-review · plan · round 2 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ · zoom out ✅ (run sequentially in fresh contexts)
+Closed findings provided to reviewers: none (round 1 findings were all fixed, not contested/accepted/deferred)
+
+Commit reviewed: `8c6d7b6f818ab5e97aaafb9667fc1cb46bde2f84`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-02-fresh-reader.md`, `design-review-02-codebase-fit.md`, `design-review-02-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| G1 | Major | fresh reader | Summary/What changes say existing field names remain without noting nullable `weather`/`weather_code`/direction and offset timestamps; mitigations omit unit/doc/size checks | fixed: Summary, What changes, D4 |
+| G2 | Major | fresh reader | `hours` accepted when omitted but R1 never states its default | fixed: R1, What changes, Terms, D1 |
+| G3 | Major | fresh reader | R2/D3 omit conversion targets, precision/rounding, canonical display units, and metadata-check mechanics | fixed: R2, D3, notes D3 |
+| G4 | Major | fresh reader | D8/Impact do not name exact NWS URL config keys/defaults or whether points/alerts URLs are independently configurable | fixed: D8, Impact, notes D8 |
+| G5 | Major | fresh reader | Provenance output shape, field names, source labels, and nullability are unspecified | fixed: Terms Provenance, D4, notes D4 |
+| G6 | Major | fresh reader | `request_id` in "all four results" conflicts with unchanged `tool_error` envelopes; error-envelope contract ambiguous | fixed: Terms Correlation ID, R8, D4, D5, Assumptions |
+| G7 | Major | fresh, zoom out | Local rolling boundary across DST folds is undefined (wall-clock addition can skip repeated/skipped hour and yield short horizon; exact-count test missing) | fixed: R1, D1, notes D1, phase 1 task 1.3 |
+| G8 | Major | codebase fit, zoom out | `coverage.supported` contradicts itself after `/points` succeeds but `/alerts/active` fails; R5 says null, D2/3.1 say true | fixed: Terms Coverage, R5, D2, notes D2, phase 3 tasks 3.1/3.2 |
+| G9 | Major | codebase fit, zoom out | Required safety/status instruction content has no content assertions (only stale-pattern scan) | fixed: R9, phase 3 task 3.4 content assertions |
+| G10 | Major | zoom out | Alert payload growth has no effective bound/test (all alerts/full text retained; only one representative sample recorded) | fixed: D2, R7, notes D2, phase 3 task 3.2 (2 MiB cap/multi-alert/oversize) |
+| G11 | Minor | codebase fit | R9 names geocoding instructions for alert guidance but no task updates them for that | fixed: R9 geocoding wording |
+| G12 | Minor | codebase fit, zoom out | ADR-0002 departure needs `docs/decision-log.md` task and Impact entry | fixed: phase 4 task 4.1, Impact docs/decision-log |
+| G13 | Minor | codebase fit | Malformed 200 JSON/content-type response (`ContentTypeError`) currently falls into provider `ToolError`, not `internal_error`; no test | fixed: D7, notes D6/D7, phase 1 task 1.3, phase 2 task 2.2 |
+| G14 | Minor | codebase fit, zoom out | Phase 2 daily tool signature text is self-contradictory (stray `?`, conflicting annotations) | fixed: phase 2 task 2.3 exact signature |
+| G15 | Minor | codebase fit | Existing exact two-tool list assertions (`tests/test_contract.py`, `tests/test_server.py`) lack explicit update tasks | fixed: phase 2 task 2.3, phase 3 task 3.3 test updates |
+| G16 | Minor | codebase fit, zoom out | Headers/timeouts on `/points` ambiguous; two sequential 15s requests can exceed end-to-end client timeout/no overall deadline | fixed: R7, D8, notes D2/D8, phase 3 task 3.2 |
+| G17 | Minor | codebase fit | R8 opening says all four results expose instants/provenance; D4 only adds `request_id` to geocoding | fixed: R8, D4, notes D4 |
+| G18 | Minor | codebase fit, fresh reader | Output-size method not reproducible (serialization settings, same fixture/location/time, how to obtain/run v0.4.0 after bump) | fixed: R10, notes D9, phase 4 task 4.3 |
+| G19 | Minor | codebase fit | R5 "never cached with geocoding" lacks a per-call invocation/cache-unchanged test | fixed: R5, notes D2, phase 3 task 3.2 |
+| G20 | Minor | codebase fit, fresh reader | Legacy cache entries may lack `timezone` ("auto"), breaking zoneinfo/responses; country-name fallback behavior unclear | fixed: D1, D3, notes D1/D3, phase 1 task 1.1, phase 2 task 2.2 |
+| G21 | Minor | codebase fit | Missing `current.time` vs null `current_age_seconds` contradicts required `CurrentConditions.time`; representation undefined | fixed: R4, R8, D4, notes D4, phase 1 tasks 1.2/1.3 |
+| G22 | Minor | codebase fit | New request models should explicitly reuse shared `LocationRequest`/invalid-location mapping | fixed: phase 2 task 2.1, phase 3 task 3.1 |
+| G23 | Minor | codebase fit | Daily retrieval does not state reuse of shared forecast fetch/error/unit/log helper; copy drift risk | fixed: D6, phase 1 task 1.3, phase 2 task 2.2 |
+| G24 | Minor | codebase fit | D7 ADR-0002 departure disposition (new ADR vs decision-log exception) unstated | fixed: D7, notes D7, phase 4 task 4.1, ADR review at close |
+| G25 | Minor | zoom out | Short/empty `hourly.time` list behavior (success with fewer hours vs malformed) undefined | fixed: R1, D1, notes D1, phase 1 task 1.3 |
+| G26 | Minor | zoom out | `/points` 400/404 classified unsupported without requiring valid NWS Problem Details `InvalidPoint` | fixed: R7, notes D2/D7, phase 3 task 3.2 |
+| G27 | Minor | zoom out | `caplog` redaction tests must inspect `extra`/record attributes, not only text | fixed: D5, notes D5, phase 1 task 1.3, phase 3 task 3.2 |
+| G28 | Minor | zoom out | Rollout omits NWS egress requirement and uncached two-request-per-call load/rate-limit note | fixed: Rollout, phase 3/4 Rollout |
+| G29 | Minor | fresh reader | Project review-process/ADR/LocationInfo terms undefined for fresh reader | fixed: Terms (review profile/lenses, ADR review, LocationInfo) |
+| G30 | Minor | fresh reader | "No stale docs patterns remain" undefined | fixed: R9 stale patterns defined |
+| G31 | Minor | fresh reader | Daily fixed-offset vs sunrise IANA conversion rationale/example not explained | fixed: R3, D1, notes D1, phase 2 task 2.4 |
+| G32 | Minor | fresh reader | Readability: Summary/R6/R8/R10/D5/D7 long/chained sentences and repeated facts | fixed: Summary/R6/R8/R10/D5/D7 trimmed/split |
+| G33 | Nit | codebase fit | `LAUNCH_DOCS` already contains hourly instructions; task 1.5 add-path instruction stale | fixed: phase 1 task 1.5 (existing LAUNCH_DOCS path) |
+| G34 | Nit | codebase fit | D4 leaves hourly schema field name "requested_hours (or equivalent)" unpinned | fixed: D4/notes D4 pinned requested_hours |
+| G35 | Nit | codebase fit | Notes D1 lists current `snow_depth` but only hourly snow depth is modeled | fixed: notes D1/D6 current snow_depth removed |
+| G36 | Nit | codebase fit | Phase 1.3 wording says "non-list `current`" though current is an object | fixed: phase 1 task 1.3 non-object current wording |
+| G37 | Nit | codebase fit | R8 `is_day` placed in provenance bullet though it is an R4 field | fixed: R8 is_day removed from provenance bullet |
+| G38 | Nit | codebase fit | Notes D4 coverage metadata lacks exact NWS source keys (`cwa`, `forecastZone`, `county`) | fixed: notes D4 coverage NWS key mapping |
+| G39 | Nit | codebase fit | Phase 4.4 should reference `github-pr` skill/required PR outputs | fixed: phase 4 task 4.4 github-pr skill |
+| G40 | Nit | codebase fit | D2 "rejected: empty success" ambiguous against allowed `success` with `alerts: []` | fixed: D2 rejected wording clarified |
+| G41 | Nit | zoom out | Default `nws_user_agent` version not tied to package version by test | fixed: D8 default UA from package version, phase 4 task 4.2 test |
+| G42 | Nit | zoom out | Mapping source to `web` or `@id` loses one identifier when both present; preserve both | fixed: notes D4 source_url/source_id both, R6, phase 3 task 3.1 |
+
+## 2026-12-22 · design-review · plan · round 3 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ (failed twice, completed on third attempt) · zoom out ✅ (run sequentially in fresh contexts)
+Closed findings provided to reviewers: none (all round 1–2 findings were fixed, not contested/accepted/deferred)
+
+Commit reviewed: `e6e77448841af7814384748c41d71bb4455c533a`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-03-fresh-reader.md`, `design-review-03-codebase-fit.md`, `design-review-03-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| H1 | Major | fresh reader | Summary omits documentation/instruction/release scope (R9/R10, docs, decision log, version, live check) | fixed: Summary, What changes, R9, R10 |
+| H2 | Major | fresh reader | ADR-0002 and its departure are cited without saying what ADR-0002 accepted or what is departed from | fixed: Terms ADR-0002/ADR review, D7 |
+| H3 | Major | fresh reader | Frontmatter `changes-requested` vs Decision log "fixes applied" leaves plan state unclear | fixed: plan Decision log, frontmatter remains changes-requested pending round 4 |
+| H4 | Major | fresh reader | R5 geocoding/invalid-location `tool_error` vs D7/R7 alert `unavailable`/`unsupported` precedence unclear | fixed: R5, D2, D7, phase 3 tasks 3.2/3.3 precedence |
+| H5 | Major | fresh reader, codebase fit | Manual output-size check requires same location/time/fixture for live v0.4.0 vs new, but live data/time varies and v0.4.0 has no injected clock/fixture; method not reproducible | fixed: R10, notes D9, phase 4 task 4.3 (local frozen fixture server, v0.4.0 worktree/venv) |
+| H6 | Major | fresh reader | Readability/ordering: R1/R5/R6/R10 overloaded rules, R6 tie-break ambiguous, Terms review-profile sentence unclear | fixed: split R1/R5/R6/R10, pinned sort key/urgency, Terms review profile |
+| H7 | Major | codebase fit | R3 daily malformed/short data says values null while D7 requires malformed daily `internal_error`; split undefined | fixed: R3, notes D1/D2, phase 2 task 2.2 daily core vs short |
+| H8 | Major | zoom out | Alert urgency rank order undefined (severity mapped, urgency only "same ranks") | fixed: R6, D2, notes D7 urgency ranks |
+| H9 | Major | zoom out | Legacy `timezone="auto"` cannot resolve from a valid `/points` invalid-point response that carries no timeZone, conflicting with required `unsupported` classification | fixed: Terms Coverage, R5, D2/D3, Assumptions nullable alert timezone/unsupported precedence |
+| H10 | Minor | codebase fit | Dynamic bootstrap instructions stale because `WeatherMCPServer.service_description` not updated | fixed: R9, phase 3 task 3.4 service_description |
+| H11 | Minor | codebase fit | Existing tool-handler logs (hourly/geocoding tool modules) not assigned correlation updates | fixed: D5, phase 1 task 1.4 tool-handler logs |
+| H12 | Minor | codebase fit | New modules for shared fetch helper/WeatherAlertsService not named for outbound guard patches | fixed: D2/D6, phase 1 task 1.3, phase 3 task 3.2 module paths in outbound guard |
+| H13 | Minor | codebase fit | Clean-checkout checks assigned only to phase 4, not before each phase's first implementation review | fixed: Rollout, phases 1-4 Rollout clean-checkout checks |
+| H14 | Minor | codebase fit | Legacy `ForecastRequest` daily bounds 1–7 conflict with new 1–16 horizon; kept/updated/deprecated undecided | fixed: D4, phase 1 task 1.2 legacy ForecastRequest unchanged/deprecated; DailyWeatherRequest |
+| H15 | Minor | codebase fit | Existing project decision-log row contradicts alert typed unavailable without explicit supersede/qualification | fixed: D7, notes D7, phase 3 task 3.2 decision-log new row qualifying earlier row |
+| H16 | Minor | codebase fit | Legacy timezone "auto" resolution ordered inconsistently with forecast request: sending resolved timezone before response vs resolving after response | fixed: D1, D3, notes D1/D3, phase 1 task 1.3, phase 2 task 2.2 timezone=auto after response |
+| H17 | Minor | codebase fit | `tests/test_docs.py` stale-pattern list omits module READMEs and compose/Kubernetes refs updated in phase 4 | fixed: R9, phase 4 task 4.1 stale list includes module READMEs/compose |
+| H18 | Minor | zoom out | `coverage.scope` and `coverage.provider` required values not pinned | fixed: Terms Coverage fixed provider/scope values, D2, phase 3 task 3.1 |
+| H19 | Minor | zoom out | ADR-0002 departure `docs/decision-log.md` entry scheduled only in phase 4 after phase 3 implements it | fixed: phase 3 task 3.2 records decision-log entry during implementation; phase 4 verifies |
+| H20 | Minor | zoom out | Malformed-200 `ContentTypeError` decode rule scoped to forecast, not geocoding provider | fixed: D6, D7, notes D6/D7, phase 1 task 1.3 geocoding ContentTypeError |
+| H21 | Nit | codebase, zoom out | Phase 3.4 adds daily instructions path already added in phase 2.4 | fixed: phase 3 task 3.4 adds only alerts instruction path |
+| H22 | Nit | zoom out | R6/notes "case variants rank as Unknown" should distinguish known severities/urgencies matched case-insensitively from "unknown" variants only | fixed: R6, D2, notes D7 case-insensitive known ranking wording |
+| H23 | Nit | zoom out | Pin precedence for `WeatherAlert.id` (`properties.id` vs `feature.id`) and `source_id` (`@id` vs feature id) | fixed: R6, D4, notes D4, phase 3 task 3.1 id/source_id precedence |
+| H24 | Nit | codebase fit | Phase 1.3 typo "fractional priors" | fixed: phase 1 task 1.3 fractional offsets wording |
+| H25 | Nit | codebase fit | Phase 4.2/notes refer to "documented uv lock command" without naming it; `AGENTS.md` lacks it | fixed: D8, notes D8, phase 4 task 4.2 exact uvx uv lock command |
+| H26 | Nit | codebase fit | Phase 3.1 "status/request inheriting LocationRequest" unclear; name the actual request model | fixed: phase 3 task 3.1 WeatherAlertsRequest inheriting LocationRequest |
+| H27 | Nit | codebase fit | R6 uses "instructions"/"area" while D4/notes pin `instruction`/`area_desc` | fixed: R6 exact instruction/area_desc/message_type/sender_name/source_url/source_id names |
+| H28 | Minor | fresh reader | Summary risks/mitigations omit network flakiness and outbound-guard/egress guidance | fixed: Summary |
+| H29 | Minor | fresh reader | Summary omits NWS provider/coverage semantics, uncached two requests, and oversize behavior | fixed: Summary/Terms |
+| H30 | Minor | fresh reader | Summary "Tests stay offline" conflicts with required live check | fixed: Summary/R10 (offline tests vs separate manual live check) |
+| H31 | Minor | fresh reader | Summary omits default metric units | fixed: Summary/What changes |
+| H32 | Minor | fresh reader | Project-specific terms (NWS, Problem Details, InvalidPoint, WMO code, cwa/forecastZone, LocationRequest, ToolError, notes.md, review lenses, ci-ok, caplog) unexplained | fixed: Terms |
+| H33 | Minor | fresh reader | D1 forecast_hours+1 rationale, D2 cache wording, review lens recording, phases traceability, notes-vs-demo evidence distinction | fixed: D1/D2/Terms/Assumptions/task refs |
+| H34 | Minor | fresh reader | Readability: D1 dense, D4 long, coverage nested, repeated status/units facts | fixed: D1/D4/Terms/R2-R8 trimmed |
+| H35 | Nit | fresh reader | R2 repeats default metric; decision notes links add clutter | fixed: R2 trimmed; required notes links retained |
+
+## 2026-12-22 · design-review · plan · round 4 · changes-requested
+Reviewers: fresh reader ✅ · codebase fit ✅ · zoom out ✅ (run sequentially in fresh contexts)
+Closed findings provided to reviewers: none (all round 1–3 findings were fixed, not contested/accepted/deferred)
+
+Commit reviewed: `c29cac3f28fe26ae0f59ec386637dbfa58d7ab76`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-04-fresh-reader.md`, `design-review-04-codebase-fit.md`, `design-review-04-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| I1 | Major | fresh reader | Summary/Rollout say alerts make "two uncached requests" ignoring validation/geocoding zero-call and points-failure one-call paths | fixed: Summary, What changes, Rollout up to two requests |
+| I2 | Major | fresh, codebase, zoom | D1 boundary algorithm wrong: `ZoneInfo.utcoffset(now_utc)` uses wall fields; floor+3600 fails fractional-offset DST transitions (e.g. Australia/Lord_Howe); needs explicit local-hour boundary search and frozen tests | fixed: D1/notes D1 corrected boundary loop, phase 1 task 1.3 Lord_Howe/fractional DST tests |
+| I3 | Major | fresh, codebase, zoom | Output-size comparison non-reproducible: fixture must serve both v0.4.0 (`forecast_days=1` ISO) and new (`forecast_hours` unixtime) shapes from one dataset, and new clock must be pinned to fixture time | fixed: R10/notes D9/phase 4 task 4.3 fixture dataset transform, pinned clock, 12-entry assertion |
+| I4 | Major | fresh, zoom | `InvalidPoint` acceptance rule lacks content-type/body/type/shape criteria | fixed: Terms/R7/D2/notes D2/D7 exact InvalidPoint criteria, phase 3 task 3.2 |
+| I5 | Major | fresh | `requested_hours` type/meaning/applicability undefined and absent from requirements/tests | fixed: R1/D4/notes D4 requested_hours int semantics, phase 1 task 1.2 |
+| I6 | Major | fresh, codebase, zoom | `current_age_seconds` reference instant/formula/sign/type/rounding undefined | fixed: R8/D4/notes D4 current_age formula/reference/floor tests, phase 1 task 1.3 |
+| I7 | Major | fresh | No single authoritative output-schema inventory; D4 omits retrieved_at/current_age_seconds/offset/nullable changes and includes extra fields | fixed: D4/notes D4 authoritative full inventory |
+| I8 | Major | fresh, codebase, zoom | Sort key lacks severity/urgency casefold components; unmatched string ordering ambiguous; `id_missing` unreachable when missing IDs malformed | fixed: R6/D2/notes D2/D7 sort tuple key, id required; phase 3 task 3.2 |
+| I9 | Major | fresh | Alert timezone source precedence conflicts between Terms (location IANA or points timeZone) and D3 (points timeZone) | fixed: Terms/D3/notes D2/D3 alert timezone precedence |
+| I10 | Major | fresh | R6/D2 overloaded readability of sort rule | fixed: R6/D2 concise split sort rules |
+| I11 | Minor | fresh | Summary coverage shape (`coverage.supported`), daily omits `current_source`, summary "provider" placement | fixed: Summary/Terms/D4 coverage object + daily provenance + top-level provider |
+| I12 | Minor | fresh, codebase | Terms missing definitions/details for UnitChoice/UnitSystem profiles, LocationData/LocationInfo, WindDirection fields, WeatherAPIConfig, outbound-guard bypass scenario, `is_day` encoding | fixed: Terms UnitChoice/UnitSystem/LocationData/WindDirection/WeatherAPIConfig/outbound bypass/is_day |
+| I13 | Minor | fresh, codebase, zoom | `docs/AGENTS` path wrong; instructions live in root `AGENTS.md` | fixed: D8/notes D8/phase 4 task 4.2 root AGENTS.md path |
+| I14 | Minor | fresh, codebase, zoom | Phase 3.1 omits `county <- county` coverage mapping | fixed: phase 3 task 3.1 county<-county mapping |
+| I15 | Minor | fresh, codebase, zoom | Geocoding instructions editing unassigned; `tests/test_docs.py` stale list omits module READMEs/compose and pytest-level assertions | fixed: phase 1 task 1.4 geocoding instructions edit; phase 3.4/4.1 pytest test_docs stale assertions |
+| I16 | Minor | fresh, codebase, zoom | Existing tests that will fail (exact field sets, `_fetch_weather` callers, `_build_*` expectations) not identified in tasks | fixed: phase 1 tasks 1.3/1.4, phase 2 task 2.3 identify exact field-set/provider-error/builder test updates |
+| I17 | Minor | fresh, codebase, zoom | Logging guarantee misses existing `{e}` exception interpolation; need safe fixed fields and sentinel-exception caplog test | fixed: D5/R8/notes D5 safe exception logs/caplog sentinel exceptions, phase 1/3 tasks |
+| I18 | Minor | fresh, codebase, zoom | Cached IANA timezone validation incomplete; invalid zone string passes LocationInfo; need validation/auto fallback/test | fixed: Terms/D3/notes D3/D4 cached IANA timezone validation, phase 1 task 1.1 |
+| I19 | Minor | fresh, codebase, zoom | Phase 3.3 "request_id in success results only" ambiguous; all typed alert results including unavailable/unsupported carry it, error envelopes omit | fixed: Terms/D4/R5/R8/phase 3 task 3.3 all typed alert results carry request_id |
+| I20 | Minor | fresh, zoom | Kit-normalized error logs occur after service middleware scope resets; clarify failure-log correlation scope or add filter/test | fixed: D5/notes D5/R8 scope logs inside middleware; kit outer log unchanged |
+| I21 | Minor | fresh | R2 lists humidity among converted fields; clarify percentage fields independent and per-field cm/m mapping | fixed: R2/D3/notes D3 humidity independent; per-field mapping |
+| I22 | Minor | fresh | R7 shared bounds wording omits 2 MiB cap/overall deadline parity | fixed: R7 both endpoints receive same headers/timeouts/overall/cap |
+| I23 | Minor | fresh | R4 vs R8 disagree on future current-time age null condition | fixed: R4/R8 missing/future current time age null consolidated |
+| I24 | Minor | fresh | R10 ≤4× budget lacks pass/fail/owner acceptance/evidence rule | fixed: R10/notes D9/phase 4 task 4.3 budget acceptance owner exception |
+| I25 | Minor | fresh | R1/R2/R7/R8/R9/R10/Rollout overloaded sentences | fixed: R1/R2/R7/R8/R9/R10/Rollout trimmed and split |
+| I26 | Nit | fresh | D4 inventory omits cloud_cover/rain/showers/snowfall/offset fields already in notes; cross-reference or complete inventory | fixed: D4/notes D4 complete inventory including cloud/rain/showers/snowfall/offset fields |
+| I27 | Nit | fresh | Phase 1 timezone validation wording says only legacy auto vs D1 general validation | fixed: phase 1 task 1.3 general response timezone validation wording |
+| I28 | Nit | fresh | Open questions says none while requested_hours/timezone precedence/InvalidPoint criteria unresolved | fixed: Open questions None after resolving requested_hours/InvalidPoint/timezone precedence |
+| I29 | Nit | codebase | Pin default `nws_user_agent` derivation to existing importlib.metadata/PackageNotFoundError fallback pattern | fixed: D8/notes D8/phase 4 task 4.2 UA importlib.metadata/PackageNotFoundError fallback |
+| I30 | Nit | fresh, zoom | Summary/Rollout request count and coverage-shape wording | fixed: Summary/Rollout coverage.supported/up-to-two wording |
+
+## 2026-12-22 · design-review · plan · round 5 · changes-requested (Blocker present)
+Reviewers: fresh reader ✅ · codebase fit ✅ (first attempt hit output limit; concise retry completed) · zoom out ✅ (run sequentially in fresh contexts)
+Closed findings provided to reviewers: none (all round 1–4 findings were fixed, not contested/accepted/deferred)
+
+Commit reviewed: `8c6150530c69cfeec70ee14fb852e6af2c71b263`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-05-fresh-reader.md`, `design-review-05-codebase-fit.md`, `design-review-05-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| J1 | Blocker | fresh, codebase, zoom | Terms list corrupted by bare `---` and orphaned `provider: "NWS"`/coverage fragment; Provenance term missing/unparaphraseable | fixed: Terms Provenance bullet restored, stray separator removed |
+| J2 | Major | fresh, codebase | R3 promises local calendar `date` while D1 labels daily records with request-time fixed offset; DST-spanning window can shift labels; need explicit provider-intended-date contract/acceptance and DST test | fixed: R3/D1/notes daily provider-intended date contract + DST fixture/limitation |
+| J3 | Major | fresh, codebase | D4 "authoritative" inventory omits base fields, response list field, exact DailyForecast/WeatherAlert names/types, coverage optionality, WindData.gust_speed and some new current/hourly fields | fixed: D4 complete authoritative inventory incl base/list/record/coverage fields |
+| J4 | Major | fresh, codebase | Hourly request model unnamed/ambiguous; adding hours/units to WeatherRequest would change legacy ForecastRequest despite task requiring legacy unchanged | fixed: D4 HourlyWeatherRequest(LocationRequest), legacy ForecastRequest unchanged; phase 1 task 1.4 |
+| J5 | Major | fresh, codebase, zoom | Invalid cached IANA timezone behavior stated as either fallback to "auto" or fail validation; two incompatible outcomes, no deterministic test | fixed: Terms/D3/Assumptions/notes/phases invalid IANA normalized to auto |
+| J6 | Major | fresh, codebase | Alert geocoding cache semantics contradictory: D2/phase 3 reuse cached geocoding while R5 says alerts never use geocoding TTL and repeated calls leave cache unchanged | fixed: R5/D2/notes/phases alert fresh geocoding cache bypass (no cache read/write) |
+| J7 | Major | zoom | Fractional-offset DST exact count unattainable with forecast_hours=hours+1: IANA local-hour boundary vs provider fixed-offset epochs (Lord_Howe yields :30 UTC epochs and fewer than hours entries/first not local hour); needs bounded request/selection contract and realistic tests | fixed: D1/notes/phases forecast_hours=hours+2 buffer, US DST exact counts, fractional-provider limitation, no exotic promise |
+| J8 | Major | codebase | Output-size fixture comparison doesn't cover geocoding endpoint; both versions geocode first, so live geocoding/network dependency remains | fixed: R10/notes D9/phase 4 task 4.3 fixture server includes /v1/search geocoding or preseed |
+| J9 | Major | codebase | All four internal Links use `../../docs/...` producing nonexistent docs/docs paths and breaking link CI | fixed: Links relative paths ../../reviews, ../../decision-log, ../../adrs |
+| J10 | Minor | fresh | Summary omits typed alert failure results carrying request_id/error-envelope omission, daily days=7 default, 2 MiB is NWS cap, output-size/discovery/ADR/budget scope, weather_code new not existing, catalog names three tools | fixed: Summary typed alert request_id/error-envelope note, 7-day default, NWS cap, new weather_code |
+| J11 | Minor | fresh | Unexplained project terms/details: ContentTypeError library/type, service_description location/contract, failure/scope lenses process, uv lock rationale, daily DST limitation wording, WMO label table source, <=4x rationale/recording, coverage labels | fixed/accepted: ContentTypeError/service_description/WEATHER_NWS terms added; remaining rationale accepted as practical scope |
+| J12 | Minor | fresh | Manual live check "where available" conditional/undefined; delivery omits close-time ADR review/superseding-ADR decision; deployment docs don't require WEATHER_NWS_* settings; Problem Details media-type parameters; v0.4.0 tag/commit/checkout procedure unstated | fixed: manual statuses, close ADR review task, deployment env examples, media-type params, tag v0.4.0 |
+| J13 | Minor | codebase | `/points` 200 minimum valid shape undefined (properties object? optional cwa/forecastZone/county? invalid timeZone still supported?) | fixed: Terms/D2/R7/notes /points 200 Feature/properties shape and optional metadata semantics |
+| J14 | Minor | codebase | Stale notes D9 reference `tests/test_provider_errors.py:318-346` (file ends ~260) | fixed: notes D9 test_provider_errors reference corrected |
+| J15 | Minor | codebase | No tzdata dependency/runtime assertion for ZoneInfo in environments without system tzdata | fixed: phase 4 task 4.2/notes tzdata dependency/CI check |
+| J16 | Minor | codebase | Malformed-core definitions/test list omit top-level response object and hourly object wrong-type fixtures | fixed: R1/D1/phase 1 malformed top-level/hourly/core fixtures |
+| J17 | Minor | codebase | Unit-metadata mismatch rules omit %, °, dimensionless UV metadata validation or explicit unvalidated declaration | fixed: plan D6/notes D3 %/°/UV metadata validation when present |
+| J18 | Minor | codebase | Dynamic mode test doesn't assert `get_instructions` listed/callable | fixed: phase 3 task 3.3 dynamic get_instructions assertion |
+| J19 | Minor | codebase | Decision-log qualification says "existing project row" singular; two prior provider rows conflict | fixed: D7/notes/phases qualify both earlier provider rows |
+| J20 | Minor | fresh, zoom | `/points` 200 malformed coverage semantics and minimum shape undefined | fixed: Terms/D2/R7 /points 200 malformed coverage semantics |
+| J21 | Minor | fresh | R9 docs/compose/Kubernetes updates don't require WEATHER_NWS_* settings/defaults in deployment manifests/config examples | fixed: phase 4 task 4.1 WEATHER_NWS_* deployment manifests/examples |
+| J22 | Minor | fresh | Readability: R6 sort key, R10 output-size sentence, R1 final bullet, D4 paragraph, D1 prose, repeated alert semantics | accepted: readability trimmed where practical; remaining long normative paragraphs accepted for implementation precision |
+| J23 | Nit | fresh | "the old `{}` empty-forecast test becomes malformed" ambiguous; specify new expected error | fixed: R1 malformed test expectation wording |
+| J24 | Nit | fresh | Summary slash-compressed nullable fields grouping unclear | fixed: Summary nullable/new field wording |
+| J25 | Nit | fresh | Terms "stale patterns" too compressed to show required test patterns | fixed: R9 stale patterns list module READMEs/compose/version/launch paths |
+| J26 | Minor | fresh | R10 output-size acceptance/exception recording mechanism undefined; manual live evidence conditional | fixed: R10 budget acceptance/owner exception and manual status recording |
+
+## 2026-12-22 · design-review · plan · round 6 · changes-requested
+Reviewers: fresh reader ✅ (explore) · codebase fit ✅ (explore) · zoom out ✅ (explore; retried once)
+Closed findings provided to reviewers: none (all round 1–5 findings were fixed or accepted)
+
+Commit reviewed: `df72112ec8614ef28c208357750a8b062f85339d`
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/design-review-06-fresh-reader.md`, `design-review-06-codebase-fit.md`, `design-review-06-zoom-out.md`
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| K1 | Major | fresh, zoom | D2 grammar associates malformed `/points` 200 with `supported: false`, conflicting with R5/Terms supported null | fixed: D2 grammar split unsupported vs unavailable/supported null; Terms/R5 consistent |
+| K2 | Major | codebase, zoom | Phase 1 task 1.3 still says `forecast_hours=hours+1` and wall-clock boundary wording; notes live-probe says `hours+1`, conflicting with D1 `hours+2`/UTC formula | fixed: phase 1 task 1.3 uses forecast_hours=hours+2 and D1 UTC formula; notes live probe buffer wording |
+| K3 | Major | codebase, zoom | `/alerts/active` 200 FeatureCollection minimum shape undefined; empty/malformed body could be success empty (false all-clear) | fixed: Terms/D2/R7/phases define /alerts/active FeatureCollection shape, malformed -> unavailable with null alerts |
+| K4 | Major | codebase | Moving JSON decode outside network mapping sends body-read TimeoutError/ClientPayloadError to internal_error instead of provider failure; ContentTypeError subclasses ClientError and needs narrow handling | fixed: D6/D7 bounded body read inside network mapping; JSON decode outside -> internal_error; ClientError/timeout keep provider failure; phases/notes updated |
+| K5 | Major | codebase | 2 MiB NWS cap has no streaming/Content-Length enforcement before buffering | fixed: D2/notes/phases enforce 2 MiB cap via bounded stream read, oversize -> unavailable, no unbounded buffering |
+| K6 | Minor | fresh | Summary omits nullable `weather_code` and alert geocoding cache bypass | fixed: Summary mentions nullable weather_code and fresh geocoding/cache bypass |
+| K7 | Minor | fresh, codebase | D4 inventory dense and leaves some field types/nullability implicit | accepted/fixed: D4 inventory complete enough; remaining type detail in notes.md#d4 accepted for practical scope |
+| K8 | Minor | codebase, zoom | Alert call can make up to three upstream requests (fresh geocoding + two NWS); rollout/D8 count only two NWS requests/egress | fixed: Summary/D8/Risks/Rollout/notes/phases count up to three uncached upstream requests (fresh geocoding + up to two NWS) |
+| K9 | Minor | codebase, zoom | Phase 3 task 3.2 still says qualify "the earlier project row" singular; both prior rows required | fixed: phase 3 task 3.2 qualifies both earlier provider rows |
+| K10 | Minor | codebase | Outbound guard is hardcoded three modules; no scan/coverage assertion for future ClientSession bindings | accepted/fixed: phase 3 task 3.2 guard coverage scan added; remaining hardening tracked as phase task |
+| K11 | Minor | zoom | `country_code` accepted format/normalization undefined for US auto detection | fixed: Terms/Assumptions/notes/phases normalize country_code uppercase ISO alpha-2 or None with lowercase/invalid tests |
+| K12 | Minor | zoom | `tzdata` dependency/CI check deferred to phase 4, but phase 1 needs ZoneInfo/IANA validation | fixed: phase 1 task 1.1 includes tzdata dependency/CI check; phase 4 verifies |
+| K13 | Nit | zoom | Notes D3 unit-validation sentence omits %/°/UV metadata even though D6 says validate when present | fixed: notes D3 validates %/°/UV metadata when present; plan D6 updated |
+
+## 2026-12-23 · approved · plan
+Approved the plan and all four phases (design review passed, round 6; no waiver).
+
+## 2026-12-23 · impl-review · phase 01 · round 1 · changes-requested
+Diff base: `3a64940`; reviewed `da5e8f8`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-contract.md`, `impl-review-01-phase01-failure-and-retry.md`, `impl-review-01-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| I1 | Blocker | contract, failure, scope | `read_provider_json` single `content.read(max_bytes+1)` returns only one buffered chunk, truncating chunked/streamed responses; fallback `response.json()` is unbounded and misses JSON decode mapping | fixed: http_utils._read_bounded loops read() to EOF with cap; tests chunked/json decode |
+| I2 | Major | contract, failure, scope | Response cap uses 2,000,000 decimal bytes instead of 2 MiB (2,097,152) | fixed: MAX_PROVIDER_RESPONSE_BYTES 2*1024*1024; boundary tests |
+| I3 | Major | contract | Hourly instructions omit native interval semantics (aggregated interval ending at timestamp; first timestamp may summarize elapsed interval; do not relabel past-period aggregates) | fixed: instructions native interval semantics; test_docs assertions |
+| I4 | Major | contract, scope | DST/fractional-service tests incomplete: fall-back and Kolkata only test boundary helper; spring-forward service asserts only first entry, not exact count/offsets/no duplication | fixed: service-level fall-back/spring/Kolkata exact count/offset tests |
+| I5 | Major | contract | No `tzdata` dependency/install or CI check; missing system tzdata normalizes valid IANA zones to auto and fails forecasts | fixed: tzdata>=2024.1 dependency and uv.lock update |
+| I6 | Minor | contract, scope | Malformed-provider assertions stop at service exception; no wire-tool `internal_error` tests; geocoding body-read ClientError/log-sentinel paths untested | fixed: wire malformed internal_error tests, geocoding body-read ClientError test, log-redaction tests |
+| I7 | Minor | contract | Unit metadata validation requires every key even when value array absent; missing-value null behavior and unit-key requirement not pinned/documented | fixed: documented strict unit metadata requirement, missing-key test |
+| I8 | Minor | contract | Boundary and retrieved_at sampled after network call; request crossing local hour can skip the first upcoming hour | fixed: request_time captured before fetch used for boundary; crossing-hour test |
+| I9 | Minor | scope | Direct `get_weather`/`_fetch_weather` accepts hours outside 1-48 and sends forecast_hours >50 before response validation | fixed: service validates hours 1-48 before network; test |
+| I10 | Nit | contract | `format_epoch_local` unused; duplicated epoch formatting; current time parsed twice; unreachable top-level dict check; model descriptions stale; legacy `us` country name not in plan D3; `ForecastRequest` lacks deprecation marker | fixed: format helper/parse once/dead check/model descriptions/legacy country/deprecation docstring |
+
+## 2026-12-23 · impl-review · phase 01 · round 2 · passed
+Diff base: `da5e8f8`; reviewed `d0f8f93` (focused follow-up range).
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (all completed; failure and scope reported no findings).
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-contract.md`, `impl-review-01-phase01-failure-and-retry.md`, `impl-review-01-scope-and-composition.md`, `impl-review-01-phase01-round2-failure.md`, `impl-review-01-phase01-round2-scope.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| J1 | Major | contract | Lax `int` schema coerced `hours=true/"12"/12.0` and accepted them | fixed: `StrictInt` in tool signature and `HourlyWeatherRequest`; contract invalid-type tests |
+| J2 | Major | contract | Fallback `response.json()` path was unbounded and skipped raw-byte cap/decode mapping | fixed: removed unreadable-content fallback, bounded `content.read` required; test for unreadable content |
+| J3 | Minor | contract | Strict unit metadata/optional `%`/`°`/UV semantics undocumented and over-strict when optional keys absent | fixed: required converted keys, validate optional non-converted keys when present, document in notes, optional-null/metadata tests |
+| J4 | Minor | contract | Geocoding body-read error test lacked caplog redaction/request-id assertions | fixed: caplog sentinel and request_id assertions for geocoding body-read path |
+| J5 | Nit | contract | Schema examples used naive timestamps and omitted new required fields | fixed: updated CurrentConditions/HourlyForecast/WeatherResponse examples |
+| J6 | Nit | contract | Deprecated `ForecastRequest` description referenced nonexistent `DailyWeatherRequest` | fixed: reference only `HourlyWeatherRequest` until phase 2 |

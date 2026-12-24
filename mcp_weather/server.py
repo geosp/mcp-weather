@@ -12,6 +12,7 @@ Run it with:
 import logging
 
 from fastmcp import FastMCP
+from fastmcp.server.middleware import Middleware
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.null import NullStore
@@ -21,6 +22,7 @@ from mcp_weather import __version__
 from mcp_weather.config import AppConfig
 from mcp_weather.features import geocoding, hourly_weather
 from mcp_weather.geocoding_service import GeocodingService
+from mcp_weather.shared.correlation import RequestCorrelationMiddleware
 from mcp_weather.weather_service import WeatherService
 
 logger = logging.getLogger(__name__)
@@ -112,6 +114,10 @@ class WeatherMCPServer(BaseMCPServer):
     HTTP transport is served without authentication; protect it at the
     gateway or network level.
     """
+
+    def create_middleware(self) -> list[Middleware]:
+        """Install request correlation middleware for every tool call."""
+        return [RequestCorrelationMiddleware()]
 
     @property
     def service_title(self) -> str:

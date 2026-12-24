@@ -18,3 +18,4 @@ class GeocodingResponse(BaseModel):
     country: str = Field(..., description="Country where the location is situated")
     coordinates: Coordinates = Field(..., description="Latitude and longitude coordinates")
     timezone: str = Field(..., description="Timezone identifier for the location")
+    request_id: str = Field(..., description="Per-call correlation identifier")

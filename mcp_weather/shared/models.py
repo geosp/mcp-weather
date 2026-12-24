@@ -4,7 +4,14 @@ Shared models for Weather MCP Server
 Defines common model components used across multiple features.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from mcp_weather.shared.time_utils import normalize_timezone_name
+
+UnitChoice = Literal["metric", "imperial", "auto"]
+UnitSystem = Literal["metric", "imperial"]
 
 # ============================================================================
 # Common Components
@@ -20,10 +27,18 @@ class Measurement(BaseModel):
     model_config = ConfigDict(json_schema_extra={"example": {"value": 22.5, "unit": "°C"}})
 
 
+class WindDirection(BaseModel):
+    """Wind direction as degrees and cardinal label."""
+
+    degrees: float | None = Field(None, description="Wind direction in degrees")
+    cardinal: str | None = Field(None, description="Cardinal direction (N, NE, E, etc.)")
+
+
 class WindData(BaseModel):
     """Wind information"""
 
     speed: float | None = Field(None, description="Wind speed")
+    gust_speed: float | None = Field(None, description="Wind gust speed in unit")
     direction_degrees: float | None = Field(None, description="Wind direction in degrees")
     direction: str | None = Field(None, description="Cardinal direction (N, NE, E, etc.)")
     unit: str = Field(default="km/h", description="Speed unit")
@@ -63,8 +78,21 @@ class LocationInfo(BaseModel):
 
     name: str = Field(..., description="Location name")
     country: str = Field(default="", description="Country name")
+    country_code: str | None = Field(default=None, description="ISO 3166-1 alpha-2 country code")
     coordinates: Coordinates = Field(..., description="Geographic coordinates")
     timezone: str = Field(default="UTC", description="Timezone identifier")
+
+    @field_validator("country_code", mode="before")
+    @classmethod
+    def normalize_country(cls, value: object) -> str | None:
+        from mcp_weather.shared.units import normalize_country_code
+
+        return normalize_country_code(value)
+
+    @field_validator("timezone", mode="after")
+    @classmethod
+    def normalize_timezone(cls, value: str) -> str:
+        return normalize_timezone_name(value)
 
     model_config = ConfigDict(
         json_schema_extra={

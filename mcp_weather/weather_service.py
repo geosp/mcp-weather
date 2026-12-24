@@ -1,12 +1,17 @@
 """
 Weather service for interacting with Open-Meteo API
 
-Handles weather data fetching, and data transformation.
-Provides clean abstraction over the Open-Meteo API.
+Handles weather data fetching, normalization, and typed response construction.
 """
 
+from __future__ import annotations
+
 import logging
+import math
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from fastmcp.exceptions import ToolError
@@ -19,33 +24,54 @@ from mcp_weather.features.hourly_weather.models import (
     WeatherResponse,
 )
 from mcp_weather.geocoding_service import GeocodingService
-from mcp_weather.shared.models import Coordinates, Measurement, WindData
+from mcp_weather.shared.correlation import correlation_log, request_context
+from mcp_weather.shared.http_utils import (
+    MalformedProviderPayloadError,
+    read_provider_json,
+)
+from mcp_weather.shared.models import (
+    Coordinates,
+    Measurement,
+    UnitChoice,
+    UnitSystem,
+    WindData,
+    WindDirection,
+)
+from mcp_weather.shared.time_utils import (
+    current_age_seconds,
+    ensure_utc,
+    epoch_to_utc,
+    format_epoch_local,
+    format_utc,
+    next_local_hour_boundary,
+    parse_zoneinfo,
+    utc_now,
+)
+from mcp_weather.shared.units import (
+    request_unit_params,
+    resolve_unit_system,
+    unit_profile,
+    validate_provider_units,
+)
 
 logger = logging.getLogger(__name__)
 
+CURRENT_VARIABLES = (
+    "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,"
+    "weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,"
+    "uv_index,is_day,rain,showers,snowfall"
+)
+HOURLY_VARIABLES = (
+    "temperature_2m,apparent_temperature,relative_humidity_2m,"
+    "precipitation_probability,precipitation,rain,showers,snowfall,snow_depth,"
+    "weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,"
+    "uv_index,is_day"
+)
+
 
 class WeatherService:
-    """
-    Handles all weather API interactions using Open-Meteo API
+    """Handles Open-Meteo weather retrieval and response construction."""
 
-    This service provides a complete weather data pipeline:
-    1. Weather data fetching from Open-Meteo API
-    2. Data formatting and standardization
-    3. Weather code translation to human-readable descriptions
-
-    Features:
-        - Free Open-Meteo API (no API key required)
-        - Comprehensive error handling and validation
-        - WMO weather code translation
-        - Wind direction formatting
-        - Structured response models
-
-    APIs Used:
-        - Open-Meteo Geocoding API: https://geocoding-api.open-meteo.com/v1/search
-        - Open-Meteo Weather API: https://api.open-meteo.com/v1/forecast
-    """
-
-    # WMO Weather Code Mappings
     WEATHER_CODES = {
         0: "Clear sky",
         1: "Mainly clear",
@@ -73,7 +99,6 @@ class WeatherService:
         99: "Thunderstorm with heavy hail",
     }
 
-    # Cardinal directions for wind
     WIND_DIRECTIONS = [
         "N",
         "NNE",
@@ -93,260 +118,409 @@ class WeatherService:
         "NNW",
     ]
 
-    def __init__(self, api_config: WeatherAPIConfig, cache: AsyncKeyValue):
-        """
-        Initialize weather service
-
-        Args:
-            api_config: Weather API configuration with endpoint URLs
-            cache: Key-value store for caching geocoded coordinates
-        """
+    def __init__(
+        self,
+        api_config: WeatherAPIConfig,
+        cache: AsyncKeyValue,
+        clock: Callable[[], datetime] | None = None,
+    ):
         self.weather_url = api_config.weather_url
         self.cache = cache
-
-        # Initialize the geocoding service
         self.geocoding_service = GeocodingService(api_config.geocoding_url, cache)
-
-        # HTTP client timeout configuration
         self.timeout = ClientTimeout(total=30, connect=10)
-
-        logger.info(f"Initialized WeatherService with weather={self.weather_url}")
+        self._clock = clock or utc_now
+        correlation_log(
+            logger, logging.INFO, f"Initialized WeatherService with weather={self.weather_url}"
+        )
 
     def _validate_location(self, location: str) -> str:
-        """
-        Validate and sanitize location input
-
-        Args:
-            location: Raw location string from user
-
-        Returns:
-            Sanitized location string
-
-        Raises:
-            ValueError: If location is empty or too long
-        """
         if not location or not location.strip():
             raise ValueError("Location cannot be empty")
 
         location = location.strip()
-
         if len(location) > 100:
             raise ValueError("Location name too long (max 100 characters)")
-
         return location
 
-    def _format_weather_code(self, code: int) -> str:
-        """
-        Convert WMO weather code to human-readable description
+    def _validate_hours(self, hours: object) -> int:
+        if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 48:
+            raise ValueError("Hours must be an integer between 1 and 48")
+        return hours
 
-        Args:
-            code: WMO weather code (0-99)
-
-        Returns:
-            Weather description string
-        """
+    def _format_weather_code(self, code: int | None) -> str | None:
+        if code is None:
+            return None
         return self.WEATHER_CODES.get(code, f"Unknown ({code})")
 
-    def _format_wind_direction(self, degrees: float) -> str:
-        """
-        Convert wind direction degrees to cardinal direction
-
-        Args:
-            degrees: Wind direction in degrees (0-360)
-
-        Returns:
-            Cardinal direction (N, NE, E, SE, etc.)
-        """
+    def _format_wind_direction(self, degrees: float | None) -> str | None:
+        if degrees is None:
+            return None
         if degrees < 0 or degrees > 360:
             return "Unknown"
-
         idx = int((degrees + 11.25) / 22.5) % 16
         return self.WIND_DIRECTIONS[idx]
 
-    # No geocoding-related constants needed anymore - moved to GeocodingService
+    def _number_or_none(self, value: object, field: str) -> float | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise MalformedProviderPayloadError(f"invalid numeric field {field}")
+        number = float(value)
+        if not math.isfinite(number):
+            raise MalformedProviderPayloadError(f"non-finite numeric field {field}")
+        return number
 
-    # Geocoding-related methods have been moved to GeocodingService
+    def _weather_code_or_none(self, value: object) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise MalformedProviderPayloadError("invalid weather_code")
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        raise MalformedProviderPayloadError("invalid weather_code")
+
+    def _is_day_or_none(self, value: object) -> bool | None:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
+        raise MalformedProviderPayloadError("invalid is_day")
+
+    def _measurement(
+        self,
+        data: dict[str, Any],
+        key: str,
+        unit: str,
+    ) -> Measurement:
+        return Measurement(value=self._number_or_none(data.get(key), key), unit=unit)
+
+    def _value_array(self, data: dict[str, Any], key: str) -> list[Any]:
+        if key not in data or data[key] is None:
+            return []
+        value = data[key]
+        if not isinstance(value, list):
+            raise MalformedProviderPayloadError(f"{key} must be a list")
+        return value
+
+    def _array_number(self, values: list[Any], index: int, field: str) -> float | None:
+        if index >= len(values):
+            return None
+        return self._number_or_none(values[index], field)
+
+    def _array_weather_code(self, values: list[Any], index: int) -> int | None:
+        if index >= len(values):
+            return None
+        return self._weather_code_or_none(values[index])
+
+    def _array_is_day(self, values: list[Any], index: int) -> bool | None:
+        if index >= len(values):
+            return None
+        return self._is_day_or_none(values[index])
+
+    def _parse_current_time(
+        self, current_data: dict[str, Any], tz: ZoneInfo
+    ) -> tuple[str | None, datetime | None]:
+        value = current_data.get("time")
+        if value is None:
+            return None, None
+        try:
+            current_utc = epoch_to_utc(value, "current.time")
+        except ValueError as exc:
+            raise MalformedProviderPayloadError(str(exc)) from None
+        return format_epoch_local(current_utc.timestamp(), tz), current_utc
+
+    def _build_current_conditions(
+        self,
+        current_data: dict[str, Any],
+        tz: ZoneInfo,
+        unit_system: UnitSystem = "metric",
+        parsed_time: tuple[str | None, datetime | None] | None = None,
+    ) -> CurrentConditions:
+        if not isinstance(current_data, dict):
+            raise MalformedProviderPayloadError("current must be an object")
+
+        profile = unit_profile(unit_system)
+        weather_code = self._weather_code_or_none(current_data.get("weather_code"))
+        degrees = self._number_or_none(current_data.get("wind_direction_10m"), "wind_direction_10m")
+        time_value, _ = (
+            parsed_time if parsed_time is not None else self._parse_current_time(current_data, tz)
+        )
+
+        return CurrentConditions(
+            temperature=self._measurement(current_data, "temperature_2m", profile.temperature),
+            feels_like=self._measurement(current_data, "apparent_temperature", profile.temperature),
+            humidity=self._measurement(current_data, "relative_humidity_2m", "%"),
+            precipitation=self._measurement(current_data, "precipitation", profile.precipitation),
+            wind=WindData(
+                speed=self._number_or_none(current_data.get("wind_speed_10m"), "wind_speed_10m"),
+                gust_speed=self._number_or_none(
+                    current_data.get("wind_gusts_10m"), "wind_gusts_10m"
+                ),
+                direction_degrees=degrees,
+                direction=self._format_wind_direction(degrees),
+                unit=profile.wind_speed,
+            ),
+            weather=self._format_weather_code(weather_code),
+            weather_code=weather_code,
+            time=time_value,
+            is_day=self._is_day_or_none(current_data.get("is_day")),
+            cloud_cover=self._measurement(current_data, "cloud_cover", "%"),
+            uv_index=self._measurement(current_data, "uv_index", "UV index"),
+            rain=self._measurement(current_data, "rain", profile.precipitation),
+            showers=self._measurement(current_data, "showers", profile.precipitation),
+            snowfall=self._measurement(current_data, "snowfall", profile.snowfall),
+        )
 
     async def _fetch_weather(
-        self, session: ClientSession, latitude: float, longitude: float, timezone: str = "auto"
+        self,
+        session: ClientSession,
+        latitude: float,
+        longitude: float,
+        timezone: str = "auto",
+        unit_system: UnitSystem = "metric",
+        hours: int = 12,
     ) -> dict[str, Any]:
-        """
-        Fetch weather data from Open-Meteo API
-
-        Args:
-            session: aiohttp client session
-            latitude: Latitude in decimal degrees
-            longitude: Longitude in decimal degrees
-            timezone: Timezone identifier or "auto"
-
-        Returns:
-            Raw weather data dictionary from API
-
-        Raises:
-            ToolError: For API errors or network issues
-        """
+        hours = self._validate_hours(hours)
         params: dict[str, str | int | float] = {
             "latitude": latitude,
             "longitude": longitude,
-            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,"
-            "precipitation,weather_code,wind_speed_10m,wind_direction_10m",
-            "hourly": "temperature_2m,precipitation_probability,precipitation,"
-            "weather_code,wind_speed_10m",
-            "temperature_unit": "celsius",
-            "wind_speed_unit": "kmh",
-            "precipitation_unit": "mm",
+            "current": CURRENT_VARIABLES,
+            "hourly": HOURLY_VARIABLES,
             "timezone": timezone,
-            "forecast_days": 1,
+            "timeformat": "unixtime",
+            "forecast_hours": hours + 2,
+            **request_unit_params(unit_system),
         }
 
         try:
             async with session.get(self.weather_url, params=params, timeout=self.timeout) as resp:
                 if resp.status != 200:
-                    text = await resp.text()
-                    logger.error(
-                        f"Weather API error: HTTP {resp.status}", extra={"response": text[:200]}
+                    correlation_log(
+                        logger,
+                        logging.ERROR,
+                        "Weather API request failed",
+                        status=resp.status,
                     )
                     raise ToolError("Weather service unavailable")
 
-                data = await resp.json()
-                logger.debug(f"Fetched weather data for ({latitude}, {longitude})")
-                return cast(dict[str, Any], data)
-
+                data = await read_provider_json(resp)
+                correlation_log(
+                    logger,
+                    logging.DEBUG,
+                    f"Fetched weather data for ({latitude}, {longitude})",
+                )
+                return data
         except ToolError:
             raise
-        except (ClientError, TimeoutError) as e:
-            logger.error(f"Weather API network error: {e}")
+        except MalformedProviderPayloadError:
+            raise
+        except (ClientError, TimeoutError) as exc:
+            correlation_log(
+                logger,
+                logging.ERROR,
+                "Weather API request failed",
+                error_type=type(exc).__name__,
+            )
             raise ToolError("Weather service unavailable") from None
-        except Exception as e:
-            logger.error(f"Weather API unexpected error: {e}")
+        except Exception as exc:
+            correlation_log(
+                logger,
+                logging.ERROR,
+                "Weather API unexpected error",
+                error_type=type(exc).__name__,
+            )
             raise
 
-    def _build_current_conditions(self, current_data: dict[str, Any]) -> CurrentConditions:
-        """
-        Build CurrentConditions model from API data
+    def _build_hourly_forecast(
+        self,
+        hourly_data: dict[str, Any],
+        tz: ZoneInfo,
+        boundary: datetime,
+        hours: int,
+        unit_system: UnitSystem = "metric",
+    ) -> list[HourlyForecast]:
+        if not isinstance(hourly_data, dict):
+            raise MalformedProviderPayloadError("hourly must be an object")
+        if "time" not in hourly_data or not isinstance(hourly_data["time"], list):
+            raise MalformedProviderPayloadError("hourly.time must be a list")
 
-        Args:
-            current_data: Current weather data from API
+        time_values = hourly_data["time"]
+        epochs: list[datetime] = []
+        for value in time_values:
+            try:
+                epochs.append(epoch_to_utc(value, "hourly.time"))
+            except ValueError as exc:
+                raise MalformedProviderPayloadError(str(exc)) from None
 
-        Returns:
-            CurrentConditions model instance
-        """
-        return CurrentConditions(
-            temperature=Measurement(value=current_data.get("temperature_2m"), unit="°C"),
-            feels_like=Measurement(value=current_data.get("apparent_temperature"), unit="°C"),
-            humidity=Measurement(value=current_data.get("relative_humidity_2m"), unit="%"),
-            precipitation=Measurement(value=current_data.get("precipitation"), unit="mm"),
-            wind=WindData(
-                speed=current_data.get("wind_speed_10m"),
-                direction_degrees=current_data.get("wind_direction_10m"),
-                direction=self._format_wind_direction(current_data.get("wind_direction_10m", 0)),
-                unit="km/h",
-            ),
-            weather=self._format_weather_code(current_data.get("weather_code", 0)),
-            time=current_data.get("time", ""),
-        )
+        temps = self._value_array(hourly_data, "temperature_2m")
+        feels = self._value_array(hourly_data, "apparent_temperature")
+        humidities = self._value_array(hourly_data, "relative_humidity_2m")
+        precip_prob = self._value_array(hourly_data, "precipitation_probability")
+        precip = self._value_array(hourly_data, "precipitation")
+        rain = self._value_array(hourly_data, "rain")
+        showers = self._value_array(hourly_data, "showers")
+        snowfall = self._value_array(hourly_data, "snowfall")
+        snow_depth = self._value_array(hourly_data, "snow_depth")
+        weather_codes = self._value_array(hourly_data, "weather_code")
+        wind_speeds = self._value_array(hourly_data, "wind_speed_10m")
+        wind_gusts = self._value_array(hourly_data, "wind_gusts_10m")
+        wind_directions = self._value_array(hourly_data, "wind_direction_10m")
+        cloud_cover = self._value_array(hourly_data, "cloud_cover")
+        uv_index = self._value_array(hourly_data, "uv_index")
+        is_day_values = self._value_array(hourly_data, "is_day")
 
-    def _build_hourly_forecast(self, hourly_data: dict[str, Any]) -> list[HourlyForecast]:
-        """
-        Build list of HourlyForecast models from API data
-
-        Args:
-            hourly_data: Hourly weather data from API
-
-        Returns:
-            List of HourlyForecast models (next 12 hours)
-        """
+        selected = [i for i, dt in enumerate(epochs) if dt >= boundary][:hours]
+        profile = unit_profile(unit_system)
         forecast: list[HourlyForecast] = []
-
-        if not hourly_data or "time" not in hourly_data:
-            return forecast
-
-        # Extract arrays (limit to 12 hours)
-        times = hourly_data.get("time", [])[:12]
-        temps = hourly_data.get("temperature_2m", [])[:12]
-        precip_prob = hourly_data.get("precipitation_probability", [])[:12]
-        precip = hourly_data.get("precipitation", [])[:12]
-        weather_codes = hourly_data.get("weather_code", [])[:12]
-        wind_speeds = hourly_data.get("wind_speed_10m", [])[:12]
-
-        # Build forecast entries
-        for i, time in enumerate(times):
+        for index in selected:
+            degrees = self._array_number(wind_directions, index, "wind_direction_10m")
+            code = self._array_weather_code(weather_codes, index)
+            dt = epochs[index]
             forecast.append(
                 HourlyForecast(
-                    time=time,
-                    temperature=Measurement(value=temps[i] if i < len(temps) else None, unit="°C"),
+                    time=format_epoch_local(dt.timestamp(), tz),
+                    temperature=Measurement(
+                        value=self._array_number(temps, index, "temperature_2m"),
+                        unit=profile.temperature,
+                    ),
                     precipitation_probability=Measurement(
-                        value=precip_prob[i] if i < len(precip_prob) else None, unit="%"
+                        value=self._array_number(precip_prob, index, "precipitation_probability"),
+                        unit="%",
                     ),
                     precipitation=Measurement(
-                        value=precip[i] if i < len(precip) else None, unit="mm"
+                        value=self._array_number(precip, index, "precipitation"),
+                        unit=profile.precipitation,
                     ),
-                    weather=self._format_weather_code(
-                        weather_codes[i] if i < len(weather_codes) else 0
+                    weather=self._format_weather_code(code),
+                    weather_code=code,
+                    feels_like=Measurement(
+                        value=self._array_number(feels, index, "apparent_temperature"),
+                        unit=profile.temperature,
+                    ),
+                    humidity=Measurement(
+                        value=self._array_number(humidities, index, "relative_humidity_2m"),
+                        unit="%",
+                    ),
+                    wind_gusts=Measurement(
+                        value=self._array_number(wind_gusts, index, "wind_gusts_10m"),
+                        unit=profile.wind_speed,
+                    ),
+                    wind_direction=WindDirection(
+                        degrees=degrees,
+                        cardinal=self._format_wind_direction(degrees),
+                    ),
+                    cloud_cover=Measurement(
+                        value=self._array_number(cloud_cover, index, "cloud_cover"),
+                        unit="%",
+                    ),
+                    uv_index=Measurement(
+                        value=self._array_number(uv_index, index, "uv_index"),
+                        unit="UV index",
+                    ),
+                    rain=Measurement(
+                        value=self._array_number(rain, index, "rain"),
+                        unit=profile.precipitation,
+                    ),
+                    showers=Measurement(
+                        value=self._array_number(showers, index, "showers"),
+                        unit=profile.precipitation,
+                    ),
+                    snowfall=Measurement(
+                        value=self._array_number(snowfall, index, "snowfall"),
+                        unit=profile.snowfall,
+                    ),
+                    snow_depth=Measurement(
+                        value=self._array_number(snow_depth, index, "snow_depth"),
+                        unit=profile.snow_depth,
                     ),
                     wind_speed=Measurement(
-                        value=wind_speeds[i] if i < len(wind_speeds) else None, unit="km/h"
+                        value=self._array_number(wind_speeds, index, "wind_speed_10m"),
+                        unit=profile.wind_speed,
                     ),
+                    is_day=self._array_is_day(is_day_values, index),
                 )
             )
-
         return forecast
 
-    async def get_weather(self, location: str) -> WeatherResponse:
-        """
-        Get complete weather information for a location
-
-        This is the main public method that orchestrates the entire workflow:
-        1. Validate location
-        2. Get coordinates from geocoding service
-        3. Fetch weather data
-        4. Transform to response model
-
-        Args:
-            location: City name (e.g., "Tallahassee", "New York", "London")
-
-        Returns:
-            WeatherResponse with location info, current conditions, and forecast
-
-        Raises:
-            ValueError: If location is invalid
-            ToolError: If geocoding or weather fetch fails
-        """
-        # Validate input
+    async def get_weather(
+        self,
+        location: str,
+        hours: int = 12,
+        units: UnitChoice = "metric",
+    ) -> WeatherResponse:
         location = self._validate_location(location)
-        logger.info(f"Fetching weather for: {location}")
+        hours = self._validate_hours(hours)
+        with request_context() as request_id:
+            correlation_log(logger, logging.INFO, f"Fetching weather for: {location}")
+            request_time = ensure_utc(self._clock())
 
-        async with ClientSession() as session:
-            # Get location coordinates from geocoding service
-            location_data = await self.geocoding_service.get_location_coordinates(session, location)
+            async with ClientSession() as session:
+                location_data = await self.geocoding_service.get_location_coordinates(
+                    session, location
+                )
+                unit_system = resolve_unit_system(
+                    units, location_data.country_code, location_data.country
+                )
+                tz_for_request = (
+                    location_data.timezone
+                    if parse_zoneinfo(location_data.timezone) is not None
+                    else "auto"
+                )
+                weather_data = await self._fetch_weather(
+                    session,
+                    location_data.latitude,
+                    location_data.longitude,
+                    timezone=tz_for_request,
+                    unit_system=unit_system,
+                    hours=hours,
+                )
 
-            # Fetch weather data
-            weather_data = await self._fetch_weather(
-                session, location_data.latitude, location_data.longitude, location_data.timezone
+            retrieved_at = ensure_utc(self._clock())
+            current_data = weather_data.get("current")
+            hourly_data = weather_data.get("hourly")
+            if not isinstance(current_data, dict) or not isinstance(hourly_data, dict):
+                raise MalformedProviderPayloadError("current and hourly must be objects")
+
+            timezone_name = weather_data.get("timezone")
+            tz = parse_zoneinfo(timezone_name)
+            if tz is None:
+                raise MalformedProviderPayloadError("weather response has no valid timezone")
+
+            validate_provider_units(weather_data, unit_system, ("current", "hourly"))
+            parsed_time = self._parse_current_time(current_data, tz)
+            current_conditions = self._build_current_conditions(
+                current_data, tz, unit_system, parsed_time
+            )
+            _, current_dt = parsed_time
+            boundary = next_local_hour_boundary(request_time, tz)
+            hourly_forecast = self._build_hourly_forecast(
+                hourly_data, tz, boundary, hours, unit_system
             )
 
-        # Extract and transform data
-        current_data = weather_data.get("current", {})
-        hourly_data = weather_data.get("hourly", {})
+            response = WeatherResponse(
+                location=location_data.name,
+                country=location_data.country,
+                coordinates=Coordinates(
+                    latitude=location_data.latitude,
+                    longitude=location_data.longitude,
+                ),
+                timezone=cast(str, timezone_name),
+                current_conditions=current_conditions,
+                hourly_forecast=hourly_forecast,
+                unit_system=unit_system,
+                requested_hours=hours,
+                retrieved_at=format_utc(retrieved_at),
+                current_age_seconds=current_age_seconds(retrieved_at, current_dt),
+                request_id=request_id,
+            )
 
-        current_conditions = self._build_current_conditions(current_data)
-        hourly_forecast = self._build_hourly_forecast(hourly_data)
-
-        # Build response
-        response = WeatherResponse(
-            location=location_data.name,
-            country=location_data.country,
-            coordinates=Coordinates(
-                latitude=location_data.latitude, longitude=location_data.longitude
-            ),
-            timezone=weather_data.get("timezone", "UTC"),
-            current_conditions=current_conditions,
-            hourly_forecast=hourly_forecast,
-        )
-
-        logger.info(
-            f"Successfully fetched weather for {location}: "
-            f"{current_conditions.temperature.value}°C, {current_conditions.weather}"
-        )
-
-        return response
+            correlation_log(
+                logger,
+                logging.INFO,
+                f"Successfully fetched weather for {location_data.name}",
+            )
+            return response
