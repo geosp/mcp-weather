@@ -2,7 +2,7 @@
 
 - **Result:** pass
 - **Machine:** AMD Ryzen 9 8945HS with Radeon 780M Graphics, 16 logical CPUs; Linux x86_64 (Fedora kernel 7.3.9-300.fc45); no discrete GPU used.
-- **Versions:** commit `e808fbc` (verification record added in the follow-up docs commit); Python 3.13.9; uv 0.9.4 (runtime) and uv 0.13.5 (lock check); mcp-weather 0.5.0; mcp-service-kit 0.4.1; FastMCP 4.1.3; tzdata 2026.6. Comparison baseline: tag `v0.4.0` (commit `6689c77`) in a temporary worktree/venv.
+- **Versions:** commit `f4ccd41` (verification record added in the follow-up docs commit); Python 3.13.9; uv 0.9.4 (runtime) and uv 0.13.5 (lock check); mcp-weather 0.5.0; mcp-service-kit 0.4.1; FastMCP 4.1.3; tzdata 2026.6. Comparison baseline: tag `v0.4.0` (commit `6689c77`) in a temporary worktree/venv.
 - **Who ran it:** Kilo agent, delegated by the owner.
 
 ## Commands
@@ -14,12 +14,12 @@ REPO="${REPO:-$(git rev-parse --show-toplevel)}"
 TMP="${TMP:-/tmp/kilo}"
 ```
 
-Documented AGENTS checks from a clean checkout at commit `e808fbc`:
+Documented AGENTS checks from a clean checkout at commit `f4ccd41`:
 
 ```bash
 rm -rf "$TMP/mcp-weather-clean"
 git -C "$REPO" worktree prune
-git -C "$REPO" worktree add --detach "$TMP/mcp-weather-clean" e808fbc
+git -C "$REPO" worktree add --detach "$TMP/mcp-weather-clean" f4ccd41
 (cd "$TMP/mcp-weather-clean" && uv sync --locked)
 (cd "$TMP/mcp-weather-clean" && uv run ruff check .)
 (cd "$TMP/mcp-weather-clean" && uv run ruff format --check .)
@@ -68,7 +68,7 @@ uv run python tools/test_weather_mcp_client.py \
 - `uv sync --locked` installed mcp-weather 0.5.0 from the clean worktree.
 - `ruff check .`, `ruff format --check .` (49 files), `mypy` (27 source files), and
   `.agents/sync_agents.py --check` all passed.
-- `pytest -q` passed: 361 passed, 159 warnings (key-value store stability warnings only).
+- `pytest -q` passed: 367 passed, 165 warnings (key-value store stability warnings only).
 - `uvx --from uv==0.13.5 uv lock --check` resolved 108 packages with no changes.
 - Version/UA checks passed: metadata/`__version__` = 0.5.0; `tzdata` dependency installed and
   `ZoneInfo` available; default NWS User-Agent is
@@ -102,6 +102,11 @@ uv run python tools/test_weather_mcp_client.py \
   `30.43826,-84.28073`, and a `request_id`.
 - Updated `tools/test_weather_mcp_client.py` completed all four tool sections successfully
   against the live server.
+- Post-correction live smoke at `f4ccd41` (alert collection-type, chronology, and weather-code
+  corrections): 12 metric hourly entries rolling from `2026-12-24T01:00:00-05:00`, US `auto`
+  imperial `°F`, daily `auto` 3 imperial records dated `2026-12-24`..`2026-12-26`, and NWS
+  statuses success, success empty, and unsupported; deterministic fixture check remained
+  9177/3367 bytes (2.726x) with typed multi/empty/unsupported/unavailable/oversize results.
 
 ### NWS alert lookups observed statuses
 
