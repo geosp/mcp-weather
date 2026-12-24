@@ -537,9 +537,12 @@ class WeatherService:
                 parsed_times.append(epoch_to_utc(value, "daily.time"))
             except ValueError as exc:
                 raise MalformedProviderPayloadError(str(exc)) from None
-        provider_dates = [
-            format_fixed_offset_date(value, utc_offset_seconds) for value in parsed_times
-        ]
+        try:
+            provider_dates = [
+                format_fixed_offset_date(value, utc_offset_seconds) for value in parsed_times
+            ]
+        except (OverflowError, ValueError):
+            raise MalformedProviderPayloadError("invalid daily date") from None
         for previous, current in zip(provider_dates[:-1], provider_dates[1:], strict=True):
             if current <= previous:
                 raise MalformedProviderPayloadError(

@@ -645,7 +645,8 @@ async def test_points_failures_return_unavailable_with_unknown_support(
         FakeNWSResponse(raw=b"[]"),
         FakeNWSResponse(payload={}),
         FakeNWSResponse(payload={"type": "UnexpectedResponse", "features": []}),
-        FakeNWSResponse(payload={"features": "not-a-list"}),
+        FakeNWSResponse(payload={"type": "FeatureCollection"}),
+        FakeNWSResponse(payload={"type": "FeatureCollection", "features": "not-a-list"}),
         FakeNWSResponse(
             payload={
                 "type": "FeatureCollection",
@@ -660,13 +661,38 @@ async def test_points_failures_return_unavailable_with_unknown_support(
                 ],
             }
         ),
-        FakeNWSResponse(payload={"features": [123]}),
-        FakeNWSResponse(payload={"features": [{"properties": {}}]}),
-        FakeNWSResponse(payload={"features": [{"id": "ok", "properties": []}]}),
-        FakeNWSResponse(payload={"features": [{"id": 123, "properties": {}}]}),
-        FakeNWSResponse(payload={"features": [{"id": "ok", "properties": {"event": 5}}]}),
+        FakeNWSResponse(payload={"type": "FeatureCollection", "features": [123]}),
         FakeNWSResponse(
-            payload={"features": [{"id": "ok", "properties": {"id": "x", "headline": 5}}]}
+            payload={
+                "type": "FeatureCollection",
+                "features": [{"type": "Feature", "properties": {}}],
+            }
+        ),
+        FakeNWSResponse(
+            payload={
+                "type": "FeatureCollection",
+                "features": [{"type": "Feature", "id": "ok", "properties": []}],
+            }
+        ),
+        FakeNWSResponse(
+            payload={
+                "type": "FeatureCollection",
+                "features": [{"type": "Feature", "id": 123, "properties": {}}],
+            }
+        ),
+        FakeNWSResponse(
+            payload={
+                "type": "FeatureCollection",
+                "features": [{"type": "Feature", "id": "ok", "properties": {"event": 5}}],
+            }
+        ),
+        FakeNWSResponse(
+            payload={
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "Feature", "id": "ok", "properties": {"id": "x", "headline": 5}}
+                ],
+            }
         ),
         FakeNWSResponse(content=OversizeContent(CAP_BYTES + 1)),
     ],

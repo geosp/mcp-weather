@@ -410,3 +410,15 @@ Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-05-fu
 | Q8 | Nit | Demo record commands hard-coded machine paths | fixed: `REPO`/`TMP` variables and subshelled worktree commands |
 | Q9 | Nit | "Up to two NWS requests" does not count redirect hops followed by aiohttp | accepted: calls are bounded to two; any redirect stays within the 15s deadline and 10s/5s per-request timeouts |
 
+## 2026-12-24 · pre-merge correction review · passed
+Diff reviewed: pre-merge corrections on `feat/7-docs-release` (`3244aae..97842ab` focused; follow-up C1/C2 fixes applied immediately after). Reviewer: one fresh-context focused independent implementation review covering alert safety/malformed handling, forecast chronology/DST, weather-code accuracy, and regression/scope discipline. No Blocker or Major found; F1/F2/F3 resolved.
+Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-06-premerge-corrections.md`.
+
+| ID | Sev | Finding | Resolution |
+| --- | --- | --- | --- |
+| F1 | Major | Malformed NWS alert response (`type` other than `FeatureCollection`, or feature `type` other than `Feature`) could produce a false empty success | fixed: `_parse_alerts()` requires `FeatureCollection` and per-feature `Feature`; malformed alerts stay typed `unavailable` with `alerts=null` and verified `coverage.supported=true`; valid empty FeatureCollection still succeeds; parameterized failure and empty-success tests cover it |
+| F2 | Minor | Hourly/daily forecast chronology was not enforced | fixed: hourly epochs must be strictly increasing absolute time; daily provider-intended dates must be unique and strictly increasing; invalid chronology/date overflow raises `MalformedProviderPayloadError`; DST repeated local hours remain valid; short/empty forecasts unchanged; no sorting or fabrication; duplicate/out-of-order/overflow tests added |
+| F3 | Minor | Documented WMO codes 56, 57, 66, 67, 97 were missing | fixed: added `Light freezing drizzle`, `Dense freezing drizzle`, `Light freezing rain`, `Heavy freezing rain`, `Heavy thunderstorm`; verified against Open-Meteo docs; existing labels/nullability/unknown fallback preserved; assertions added |
+| C1 | Minor | New top-level collection type check shadowed existing malformed deeper alert-validation fixtures | fixed: deeper fixtures now wrap in valid `FeatureCollection`/`Feature` shapes so feature/property/id/field type branches remain exercised |
+| C2 | Nit | Extreme daily epoch plus positive offset could raise `OverflowError` instead of malformed-provider taxonomy | fixed: daily date formatting catches `OverflowError`/`ValueError` and raises `MalformedProviderPayloadError`; overflow test added |
+

@@ -1084,6 +1084,10 @@ async def test_daily_core_malformed_payloads_raise(monkeypatch) -> None:
     daily_times = out_of_order["daily"]["time"]  # type: ignore[index]
     out_of_order["daily"]["time"] = [daily_times[1], daily_times[0], *daily_times[2:]]  # type: ignore[index]
     payloads.append(out_of_order)
+    overflow_date = base()
+    overflow_date["daily"]["time"] = [253402300799]  # type: ignore[index]
+    overflow_date["utc_offset_seconds"] = 3600
+    payloads.append(overflow_date)
     for mutate in [
         lambda p: p.__setitem__("daily", []),
         lambda p: p["daily"].__setitem__("time", "not-a-list"),
