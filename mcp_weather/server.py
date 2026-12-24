@@ -20,9 +20,10 @@ from mcp_service_kit import BaseMCPServer, BaseService, create_main_with_modes
 
 from mcp_weather import __version__
 from mcp_weather.config import AppConfig
-from mcp_weather.features import geocoding, hourly_weather
+from mcp_weather.features import daily_weather, geocoding, hourly_weather, weather_alerts
 from mcp_weather.geocoding_service import GeocodingService
 from mcp_weather.shared.correlation import RequestCorrelationMiddleware
+from mcp_weather.weather_alerts_service import WeatherAlertsService
 from mcp_weather.weather_service import WeatherService
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class WeatherMCPService(BaseService):
         self.config = config
         self.weather_service: WeatherService | None = None
         self.geocoding_service: GeocodingService | None = None
+        self.alerts_service: WeatherAlertsService | None = None
 
     def initialize(self) -> None:
         """Initialize the weather service and its dependencies"""
@@ -58,6 +60,7 @@ class WeatherMCPService(BaseService):
 
         self.geocoding_service = GeocodingService(self.config.weather_api.geocoding_url, cache)
         self.weather_service = WeatherService(self.config.weather_api, cache)
+        self.alerts_service = WeatherAlertsService(self.config.weather_api, self.geocoding_service)
 
         logger.info(
             f"WeatherMCPService initialized with {self.config.cache.backend} geocoding cache"
@@ -92,14 +95,23 @@ class WeatherMCPService(BaseService):
 
     def register_mcp_tools(self, mcp: FastMCP) -> None:
         """Register MCP tools for the weather service"""
-        if self.weather_service is None or self.geocoding_service is None:
+        if (
+            self.weather_service is None
+            or self.geocoding_service is None
+            or self.alerts_service is None
+        ):
             raise ValueError("Weather service not initialized")
 
         # Register tools from feature modules
         hourly_weather.tool.register_tool(mcp, self.weather_service)
+        daily_weather.tool.register_tool(mcp, self.weather_service)
+        weather_alerts.tool.register_tool(mcp, self.alerts_service)
         geocoding.tool.register_tool(mcp, self.geocoding_service)
 
-        logger.info("Registered weather and geocoding tools with MCP server")
+        logger.info(
+            "Registered hourly weather, daily weather, weather alerts, and geocoding tools "
+            "with MCP server"
+        )
 
 
 # ============================================================================
@@ -127,7 +139,11 @@ class WeatherMCPServer(BaseMCPServer):
     @property
     def service_description(self) -> str:
         """Get the description for this MCP service"""
-        return "MCP server for weather forecasts and geocoding using the Open-Meteo API."
+        return (
+            "MCP server for weather forecasts, geocoding, and authoritative US National "
+            "Weather Service alerts; use get_weather_alerts for warnings, severe-weather or "
+            "safety questions, and briefings that make alert claims."
+        )
 
     @property
     def service_version(self) -> str:
@@ -138,9 +154,16 @@ class WeatherMCPServer(BaseMCPServer):
     def instructions(self) -> str:
         """Guidance sent to MCP clients on connect"""
         return (
-            "Use get_hourly_weather for current conditions and an hourly forecast for a "
-            "location, and geocode_location to resolve a place name to coordinates and "
-            "timezone. Locations work best as 'City, Country' or 'City, State, USA'."
+            "Use get_hourly_weather for current conditions and upcoming hourly forecast, "
+            "get_daily_weather for multi-day outlooks, get_weather_alerts for official US NWS "
+            "warnings, watches, advisories, severe-weather or safety questions, and any briefing "
+            "that makes alert claims, and geocode_location to resolve a place name to coordinates "
+            "and timezone. "
+            "Forecasts contain no alert data and must never justify 'no alerts'. Alert status "
+            "is success (alerts list, possibly empty), unavailable (could not check), or "
+            "unsupported (no NWS support); only success with an empty alerts list supports "
+            "saying no active alerts were reported. Locations work best as 'City, Country' or "
+            "'City, State, USA'."
         )
 
 

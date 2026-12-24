@@ -104,6 +104,13 @@
                         value: "0.0.0.0"
                       - name: MCP_TOOL_DISCOVERY
                         value: "eager"
+                      - name: WEATHER_NWS_ALERTS_URL
+                        value: "https://api.weather.gov/alerts/active"
+                      - name: WEATHER_NWS_POINTS_URL
+                        value: "https://api.weather.gov/points"
+                      # Default User-Agent derives from the installed package version; override only if needed:
+                      # - name: WEATHER_NWS_USER_AGENT
+                      #   value: "mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)"
                     ports:
                       - containerPort: "{{ service_port }}"
                         name: mcp-http

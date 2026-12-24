@@ -25,4 +25,32 @@ def test_pyproject_pins_kit_v0_4_1_and_keeps_redis_extra() -> None:
 
 
 def test_mcp_weather_version() -> None:
-    assert metadata.version("mcp-weather") == "0.4.0"
+    assert metadata.version("mcp-weather") == "0.5.0"
+
+
+def test_tzdata_dependency_and_zoneinfo_are_available() -> None:
+    import subprocess
+    import sys
+
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
+    )
+    assert any(dep.startswith("tzdata") for dep in pyproject["project"]["dependencies"])
+    assert metadata.version("tzdata")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import zoneinfo; "
+                "zoneinfo.reset_tzpath([]); "
+                "assert zoneinfo.ZoneInfo('America/New_York').key == 'America/New_York'; "
+                "assert zoneinfo.ZoneInfo('Asia/Kolkata').key == 'Asia/Kolkata'"
+            ),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.stderr == ""

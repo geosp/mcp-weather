@@ -18,6 +18,7 @@ from fastmcp.exceptions import ToolError
 from key_value.aio.protocols import AsyncKeyValue
 
 from mcp_weather.config import WeatherAPIConfig
+from mcp_weather.features.daily_weather.models import DailyForecast, DailyWeatherResponse
 from mcp_weather.features.hourly_weather.models import (
     CurrentConditions,
     HourlyForecast,
@@ -42,6 +43,7 @@ from mcp_weather.shared.time_utils import (
     ensure_utc,
     epoch_to_utc,
     format_epoch_local,
+    format_fixed_offset_date,
     format_utc,
     next_local_hour_boundary,
     parse_zoneinfo,
@@ -67,6 +69,12 @@ HOURLY_VARIABLES = (
     "weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,"
     "uv_index,is_day"
 )
+DAILY_VARIABLES = (
+    "weather_code,temperature_2m_max,temperature_2m_min,"
+    "apparent_temperature_max,apparent_temperature_min,precipitation_sum,"
+    "precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,"
+    "wind_direction_10m_dominant,sunrise,sunset,uv_index_max"
+)
 
 
 class WeatherService:
@@ -82,9 +90,13 @@ class WeatherService:
         51: "Light drizzle",
         53: "Moderate drizzle",
         55: "Dense drizzle",
+        56: "Light freezing drizzle",
+        57: "Dense freezing drizzle",
         61: "Slight rain",
         63: "Moderate rain",
         65: "Heavy rain",
+        66: "Light freezing rain",
+        67: "Heavy freezing rain",
         71: "Slight snow",
         73: "Moderate snow",
         75: "Heavy snow",
@@ -96,6 +108,7 @@ class WeatherService:
         86: "Heavy snow showers",
         95: "Thunderstorm",
         96: "Thunderstorm with slight hail",
+        97: "Heavy thunderstorm",
         99: "Thunderstorm with heavy hail",
     }
 
@@ -142,10 +155,22 @@ class WeatherService:
             raise ValueError("Location name too long (max 100 characters)")
         return location
 
+    @staticmethod
+    def _validate_bounded_int(value: object, field: str, minimum: int, maximum: int) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            raise ValueError(f"{field} must be an integer between {minimum} and {maximum}")
+        return value
+
     def _validate_hours(self, hours: object) -> int:
-        if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 48:
-            raise ValueError("Hours must be an integer between 1 and 48")
-        return hours
+        return self._validate_bounded_int(hours, "Hours", 1, 48)
+
+    def _validate_days(self, days: object) -> int:
+        return self._validate_bounded_int(days, "Days", 1, 16)
+
+    def _validate_units(self, units: object) -> UnitChoice:
+        if units not in ("metric", "imperial", "auto"):
+            raise ValueError("Invalid units")
+        return units
 
     def _format_weather_code(self, code: int | None) -> str | None:
         if code is None:
@@ -221,17 +246,20 @@ class WeatherService:
             return None
         return self._is_day_or_none(values[index])
 
+    def _epoch_local(self, value: object, field: str, tz: ZoneInfo) -> tuple[str, datetime]:
+        try:
+            epoch = epoch_to_utc(value, field)
+        except ValueError as exc:
+            raise MalformedProviderPayloadError(str(exc)) from None
+        return format_epoch_local(epoch.timestamp(), tz), epoch
+
     def _parse_current_time(
         self, current_data: dict[str, Any], tz: ZoneInfo
     ) -> tuple[str | None, datetime | None]:
         value = current_data.get("time")
         if value is None:
             return None, None
-        try:
-            current_utc = epoch_to_utc(value, "current.time")
-        except ValueError as exc:
-            raise MalformedProviderPayloadError(str(exc)) from None
-        return format_epoch_local(current_utc.timestamp(), tz), current_utc
+        return self._epoch_local(value, "current.time", tz)
 
     def _build_current_conditions(
         self,
@@ -280,21 +308,33 @@ class WeatherService:
         session: ClientSession,
         latitude: float,
         longitude: float,
+        *,
         timezone: str = "auto",
         unit_system: UnitSystem = "metric",
-        hours: int = 12,
+        hours: int | None = None,
+        days: int | None = None,
     ) -> dict[str, Any]:
-        hours = self._validate_hours(hours)
+        if (hours is None) == (days is None):
+            raise ValueError("Provide exactly one of hours or days")
         params: dict[str, str | int | float] = {
             "latitude": latitude,
             "longitude": longitude,
-            "current": CURRENT_VARIABLES,
-            "hourly": HOURLY_VARIABLES,
             "timezone": timezone,
             "timeformat": "unixtime",
-            "forecast_hours": hours + 2,
             **request_unit_params(unit_system),
         }
+        if hours is not None:
+            hours = self._validate_hours(hours)
+            params.update(
+                {
+                    "current": CURRENT_VARIABLES,
+                    "hourly": HOURLY_VARIABLES,
+                    "forecast_hours": hours + 2,
+                }
+            )
+        else:
+            days = self._validate_days(days)
+            params.update({"daily": DAILY_VARIABLES, "forecast_days": days})
 
         try:
             async with session.get(self.weather_url, params=params, timeout=self.timeout) as resp:
@@ -308,6 +348,10 @@ class WeatherService:
                     raise ToolError("Weather service unavailable")
 
                 data = await read_provider_json(resp)
+                if hours is not None:
+                    validate_provider_units(data, unit_system, ("current", "hourly"))
+                else:
+                    validate_provider_units(data, unit_system, ("daily",))
                 correlation_log(
                     logger,
                     logging.DEBUG,
@@ -355,6 +399,9 @@ class WeatherService:
                 epochs.append(epoch_to_utc(value, "hourly.time"))
             except ValueError as exc:
                 raise MalformedProviderPayloadError(str(exc)) from None
+        for previous, current in zip(epochs[:-1], epochs[1:], strict=True):
+            if current <= previous:
+                raise MalformedProviderPayloadError("hourly timestamps must be strictly increasing")
 
         temps = self._value_array(hourly_data, "temperature_2m")
         feels = self._value_array(hourly_data, "apparent_temperature")
@@ -446,6 +493,204 @@ class WeatherService:
             )
         return forecast
 
+    def _parse_utc_offset_seconds(self, data: dict[str, Any]) -> float:
+        value = data.get("utc_offset_seconds")
+        if value is None:
+            raise MalformedProviderPayloadError("invalid utc_offset_seconds")
+        offset = self._number_or_none(value, "utc_offset_seconds")
+        assert offset is not None
+        if not -86400 <= offset <= 86400:
+            raise MalformedProviderPayloadError("invalid utc_offset_seconds")
+        return offset
+
+    def _array_local_time(
+        self,
+        values: list[Any],
+        index: int,
+        field: str,
+        tz: ZoneInfo,
+    ) -> str | None:
+        if index >= len(values):
+            return None
+        value = values[index]
+        if value is None:
+            return None
+        return self._epoch_local(value, field, tz)[0]
+
+    def _build_daily_forecast(
+        self,
+        daily_data: dict[str, Any],
+        tz: ZoneInfo,
+        utc_offset_seconds: float,
+        days: int,
+        unit_system: UnitSystem = "metric",
+    ) -> list[DailyForecast]:
+        if not isinstance(daily_data, dict):
+            raise MalformedProviderPayloadError("daily must be an object")
+        if "time" not in daily_data or not isinstance(daily_data["time"], list):
+            raise MalformedProviderPayloadError("daily.time must be a list")
+
+        time_values = daily_data["time"]
+        parsed_times: list[datetime] = []
+        for value in time_values:
+            try:
+                parsed_times.append(epoch_to_utc(value, "daily.time"))
+            except ValueError as exc:
+                raise MalformedProviderPayloadError(str(exc)) from None
+        try:
+            provider_dates = [
+                format_fixed_offset_date(value, utc_offset_seconds) for value in parsed_times
+            ]
+        except (OverflowError, ValueError):
+            raise MalformedProviderPayloadError("invalid daily date") from None
+        for previous, current in zip(provider_dates[:-1], provider_dates[1:], strict=True):
+            if current <= previous:
+                raise MalformedProviderPayloadError(
+                    "daily dates must be unique and strictly increasing"
+                )
+
+        codes = self._value_array(daily_data, "weather_code")
+        temps_max = self._value_array(daily_data, "temperature_2m_max")
+        temps_min = self._value_array(daily_data, "temperature_2m_min")
+        feels_max = self._value_array(daily_data, "apparent_temperature_max")
+        feels_min = self._value_array(daily_data, "apparent_temperature_min")
+        precip_prob_max = self._value_array(daily_data, "precipitation_probability_max")
+        precip_sum = self._value_array(daily_data, "precipitation_sum")
+        wind_speed_max = self._value_array(daily_data, "wind_speed_10m_max")
+        wind_gusts_max = self._value_array(daily_data, "wind_gusts_10m_max")
+        wind_directions = self._value_array(daily_data, "wind_direction_10m_dominant")
+        sunrises = self._value_array(daily_data, "sunrise")
+        sunsets = self._value_array(daily_data, "sunset")
+        uv_index_max = self._value_array(daily_data, "uv_index_max")
+
+        profile = unit_profile(unit_system)
+        forecast: list[DailyForecast] = []
+        for index in range(min(len(parsed_times), days)):
+            degrees = self._array_number(wind_directions, index, "wind_direction_10m_dominant")
+            code = self._array_weather_code(codes, index)
+            forecast.append(
+                DailyForecast(
+                    date=provider_dates[index],
+                    weather=self._format_weather_code(code),
+                    weather_code=code,
+                    temperature_max=Measurement(
+                        value=self._array_number(temps_max, index, "temperature_2m_max"),
+                        unit=profile.temperature,
+                    ),
+                    temperature_min=Measurement(
+                        value=self._array_number(temps_min, index, "temperature_2m_min"),
+                        unit=profile.temperature,
+                    ),
+                    feels_like_max=Measurement(
+                        value=self._array_number(feels_max, index, "apparent_temperature_max"),
+                        unit=profile.temperature,
+                    ),
+                    feels_like_min=Measurement(
+                        value=self._array_number(feels_min, index, "apparent_temperature_min"),
+                        unit=profile.temperature,
+                    ),
+                    precipitation_probability_max=Measurement(
+                        value=self._array_number(
+                            precip_prob_max, index, "precipitation_probability_max"
+                        ),
+                        unit="%",
+                    ),
+                    precipitation_total=Measurement(
+                        value=self._array_number(precip_sum, index, "precipitation_sum"),
+                        unit=profile.precipitation,
+                    ),
+                    wind_speed_max=Measurement(
+                        value=self._array_number(wind_speed_max, index, "wind_speed_10m_max"),
+                        unit=profile.wind_speed,
+                    ),
+                    wind_gusts_max=Measurement(
+                        value=self._array_number(wind_gusts_max, index, "wind_gusts_10m_max"),
+                        unit=profile.wind_speed,
+                    ),
+                    wind_direction=WindDirection(
+                        degrees=degrees,
+                        cardinal=self._format_wind_direction(degrees),
+                    ),
+                    sunrise=self._array_local_time(sunrises, index, "sunrise", tz),
+                    sunset=self._array_local_time(sunsets, index, "sunset", tz),
+                    uv_index_max=Measurement(
+                        value=self._array_number(uv_index_max, index, "uv_index_max"),
+                        unit="UV index",
+                    ),
+                )
+            )
+        return forecast
+
+    async def get_daily_weather(
+        self,
+        location: str,
+        days: int = 7,
+        units: UnitChoice = "metric",
+    ) -> DailyWeatherResponse:
+        location = self._validate_location(location)
+        days = self._validate_days(days)
+        units = self._validate_units(units)
+        with request_context() as request_id:
+            correlation_log(logger, logging.INFO, f"Fetching daily weather for: {location}")
+
+            async with ClientSession() as session:
+                location_data = await self.geocoding_service.get_location_coordinates(
+                    session, location
+                )
+                unit_system = resolve_unit_system(
+                    units, location_data.country_code, location_data.country
+                )
+                tz_for_request = (
+                    location_data.timezone
+                    if parse_zoneinfo(location_data.timezone) is not None
+                    else "auto"
+                )
+                weather_data = await self._fetch_weather(
+                    session,
+                    location_data.latitude,
+                    location_data.longitude,
+                    timezone=tz_for_request,
+                    unit_system=unit_system,
+                    days=days,
+                )
+
+            retrieved_at = ensure_utc(self._clock())
+            daily_data = weather_data.get("daily")
+            if not isinstance(daily_data, dict):
+                raise MalformedProviderPayloadError("daily must be an object")
+
+            timezone_name = weather_data.get("timezone")
+            tz = parse_zoneinfo(timezone_name)
+            if tz is None:
+                raise MalformedProviderPayloadError("weather response has no valid timezone")
+
+            utc_offset_seconds = self._parse_utc_offset_seconds(weather_data)
+            daily_forecast = self._build_daily_forecast(
+                daily_data, tz, utc_offset_seconds, days, unit_system
+            )
+
+            response = DailyWeatherResponse(
+                location=location_data.name,
+                country=location_data.country,
+                coordinates=Coordinates(
+                    latitude=location_data.latitude,
+                    longitude=location_data.longitude,
+                ),
+                timezone=cast(str, timezone_name),
+                requested_days=days,
+                unit_system=unit_system,
+                retrieved_at=format_utc(retrieved_at),
+                request_id=request_id,
+                daily_forecast=daily_forecast,
+            )
+
+            correlation_log(
+                logger,
+                logging.INFO,
+                f"Successfully fetched daily weather for {location_data.name}",
+            )
+            return response
+
     async def get_weather(
         self,
         location: str,
@@ -454,6 +699,7 @@ class WeatherService:
     ) -> WeatherResponse:
         location = self._validate_location(location)
         hours = self._validate_hours(hours)
+        units = self._validate_units(units)
         with request_context() as request_id:
             correlation_log(logger, logging.INFO, f"Fetching weather for: {location}")
             request_time = ensure_utc(self._clock())
@@ -490,7 +736,6 @@ class WeatherService:
             if tz is None:
                 raise MalformedProviderPayloadError("weather response has no valid timezone")
 
-            validate_provider_units(weather_data, unit_system, ("current", "hourly"))
             parsed_time = self._parse_current_time(current_data, tz)
             current_conditions = self._build_current_conditions(
                 current_data, tz, unit_system, parsed_time

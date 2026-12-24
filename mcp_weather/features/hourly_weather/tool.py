@@ -5,8 +5,10 @@ Provides the get_hourly_weather tool for accessing weather forecasts
 through the MCP protocol.
 """
 
+from __future__ import annotations
+
 import logging
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -15,7 +17,9 @@ from pydantic import Field, StrictInt, ValidationError
 
 from mcp_weather.features.hourly_weather.models import HourlyWeatherRequest, WeatherResponse
 from mcp_weather.shared.correlation import correlation_log, request_context
-from mcp_weather.weather_service import WeatherService
+
+if TYPE_CHECKING:
+    from mcp_weather.weather_service import WeatherService
 
 logger = logging.getLogger(__name__)
 

@@ -31,12 +31,16 @@ class BlockedClientSession:
         raise OutboundHttpBlockedError("blocked outbound HTTP request in tests")
 
 
+OUTBOUND_GUARD_TARGETS = [
+    "mcp_weather.weather_service.ClientSession",
+    "mcp_weather.geocoding_service.ClientSession",
+    "mcp_weather.features.geocoding.tool.ClientSession",
+    "mcp_weather.weather_alerts_service.ClientSession",
+    "mcp_weather.features.weather_alerts.tool.ClientSession",
+]
+
+
 @pytest.fixture(autouse=True)
 def block_outbound_http(monkeypatch: pytest.MonkeyPatch) -> None:
-    targets = [
-        "mcp_weather.weather_service.ClientSession",
-        "mcp_weather.geocoding_service.ClientSession",
-        "mcp_weather.features.geocoding.tool.ClientSession",
-    ]
-    for target in targets:
+    for target in OUTBOUND_GUARD_TARGETS:
         monkeypatch.setattr(target, BlockedClientSession)

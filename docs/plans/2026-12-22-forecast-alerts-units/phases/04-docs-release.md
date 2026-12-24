@@ -1,12 +1,12 @@
 ---
 phase: 4
 title: Docs, release, live verification, and final review
-status: approved
-branch: null
-base: null
+status: done
+branch: feat/7-docs-release
+base: 4e30eb7760d32ae227c4c03f182527ba2bf6412b
 delivers: [R9, R10]
 design_review: { status: passed, rounds: 6, last: 2026-12-23 }
-impl_review: { status: none, rounds: 0, last: null }
+impl_review: { status: passed, rounds: 2, last: 2026-12-23 }
 approved: 2026-12-23
 ---
 
@@ -20,7 +20,7 @@ PR linked to issue #7 is prepared.
 
 ## Tasks
 
-- [ ] 4.1 Update `README.md`, `QUICKSTART.md`, `AGENTS.md` status, module READMEs, configuration
+- [x] 4.1 Update `README.md`, `QUICKSTART.md`, `AGENTS.md` status, module READMEs, configuration
   reference (including `WEATHER_NWS_*` settings/defaults in deployment examples/manifests),
   client script/tool docs, examples/compose/Kubernetes READMEs, and launch-doc lists for all four
   tools, units/auto mapping, rolling/daily semantics, alert status/coverage/ordering/limits,
@@ -29,13 +29,13 @@ PR linked to issue #7 is prepared.
   `docs/decision-log.md` qualifies both earlier provider rows (R9 part, D7, D8). Extend
   `tests/test_docs.py` pytest content/stale assertions for module READMEs/compose/version/launch
   paths and instruction wording. Verify: doc/client/config tests and stale-pattern checks pass.
-- [ ] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from
+- [x] 4.2 Bump `[project].version` to `0.5.0` in `pyproject.toml`, relock with `uvx --from
   uv==0.13.5 uv lock` (document command in root `AGENTS.md` if missing), ensure `tzdata`
   dependency/CI check if system tzdata is absent, update version examples/tests, and assert default
   `nws_user_agent` derives from package version via existing `importlib.metadata.version`/
   `PackageNotFoundError` fallback (matching `mcp_weather.__version__`/metadata). Verify:
   `uvx --from uv==0.13.5 uv lock --check`, `uv sync --locked`, version/UA tests pass.
-- [ ] 4.3 Run documented AGENTS checks from clean checkout and record in
+- [x] 4.3 Run documented AGENTS checks from clean checkout and record in
   `docs/demos/2026-12-22-forecast-alerts-units/README.md`: Result, Machine, Versions, Who ran it,
   Commands, Observations (rolling hourly/daily, units/auto, variables, timezone/offset/provenance/
   request ID, and observed status `success` incl. empty/`unsupported`/`unavailable` for each
@@ -47,7 +47,7 @@ PR linked to issue #7 is prepared.
   for hourly `hours=12` (acceptance bytes <=4x v0.4.0; >4x fails unless owner-approved trimming/
   justification recorded), plus fixture-backed mapped multi-alert payload and oversize behavior; no
   compact format (R10 part, notes.md#d9). Verify: checks pass and record has all required fields.
-- [ ] 4.4 Run final implementation review per profile contract lens and record issue-requested
+- [x] 4.4 Run final implementation review per profile contract lens and record issue-requested
   extra failure/scope lenses in `reviews.md` per `docs/reviews/README.md`; fresh reports saved,
   Blocker/Major resolved; record close-time ADR review/superseding-ADR decision; use `github-pr` to
   prepare PR linked `Closes #7` after owner confirmation with template/plan-trace/tests/manual-check

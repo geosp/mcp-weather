@@ -5,7 +5,10 @@ This document explains the feature-based architecture implemented in the MCP Wea
 ## Overview
 
 The feature-based architecture organizes code by features rather than by technical layers.
-Each feature has its own models, tool implementation and tool instructions in a self-contained directory.
+Each feature has its own models, tool implementation and tool instructions in a self-contained
+directory. Release 0.5.0 exposes four features: hourly weather, daily weather, NWS weather
+alerts, and geocoding, all returning typed `structuredContent` with per-call `request_id` and
+documented units, timestamps, provenance, and alert status semantics.
 
 ## Advantages
 
@@ -26,14 +29,28 @@ mcp_weather/
 │   │   ├── models.py        # Feature-specific models
 │   │   ├── instructions.md  # Tool description for the AI
 │   │   └── tool.py          # MCP tool registration
+│   ├── daily_weather/       # get_daily_weather tool
+│   │   ├── __init__.py
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
+│   ├── weather_alerts/      # get_weather_alerts tool (NWS)
+│   │   ├── __init__.py
+│   │   ├── models.py
+│   │   ├── instructions.md
+│   │   └── tool.py
 │   └── geocoding/           # geocode_location tool
 │       ├── __init__.py
 │       ├── models.py
 │       ├── instructions.md
 │       └── tool.py
 ├── shared/                  # Shared components
-│   └── models.py            # Shared models
-└── ...                      # Other modules
+│   ├── models.py            # Shared models
+│   ├── time_utils.py        # Time helpers
+│   ├── units.py             # Unit profiles
+│   ├── correlation.py       # Correlation middleware/helper
+│   └── http_utils.py        # Bounded JSON reader
+└── ...                      # config, services, server
 ```
 
 ## Components
@@ -62,8 +79,8 @@ Common code used across features is placed in the `shared` directory:
 ## Integration
 
 `server.py` registers each feature's tools in `WeatherMCPService.register_mcp_tools`, passing
-in the service the tool needs (`WeatherService` or `GeocodingService`). Errors are raised as
-FastMCP `ToolError`s.
+in the service the tool needs (`WeatherService`, `WeatherAlertsService`, or `GeocodingService`). Expected provider/location failures raise FastMCP `ToolError`s; NWS alert outages return
+typed `unavailable` results.
 
 ## Future Enhancements
 

@@ -12,6 +12,13 @@ from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _default_nws_user_agent() -> str:
+    """Build the default NWS User-Agent from the installed package version."""
+    from mcp_weather import __version__
+
+    return f"mcp-weather/{__version__} (https://github.com/geosp/mcp-weather)"
+
+
 class CacheConfig(BaseSettings):
     """
     Geocoding cache configuration
@@ -34,10 +41,12 @@ class CacheConfig(BaseSettings):
 
 class WeatherAPIConfig(BaseSettings):
     """
-    Open-Meteo API configuration
+    Weather provider configuration
 
-    URLs for geocoding and weather data endpoints. No API key required for
-    Open-Meteo. Environment variables: WEATHER_GEOCODING_URL, WEATHER_API_URL
+    URLs for geocoding, weather, and NWS alert endpoints, plus the NWS User-Agent.
+    No API key is required. Environment variables: WEATHER_GEOCODING_URL,
+    WEATHER_API_URL, WEATHER_NWS_ALERTS_URL, WEATHER_NWS_POINTS_URL,
+    WEATHER_NWS_USER_AGENT
     """
 
     model_config = SettingsConfigDict(env_prefix="WEATHER_", extra="ignore")
@@ -50,6 +59,18 @@ class WeatherAPIConfig(BaseSettings):
         default="https://api.open-meteo.com/v1/forecast",
         validation_alias=AliasChoices("WEATHER_API_URL", "weather_url"),
         description="Open-Meteo Weather API endpoint",
+    )
+    nws_alerts_url: str = Field(
+        default="https://api.weather.gov/alerts/active",
+        description="NWS active alerts endpoint",
+    )
+    nws_points_url: str = Field(
+        default="https://api.weather.gov/points",
+        description="NWS point metadata endpoint",
+    )
+    nws_user_agent: str = Field(
+        default_factory=_default_nws_user_agent,
+        description="User-Agent header required for NWS API requests",
     )
 
 

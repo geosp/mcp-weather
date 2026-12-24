@@ -271,3 +271,154 @@ Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-01-c
 | J4 | Minor | contract | Geocoding body-read error test lacked caplog redaction/request-id assertions | fixed: caplog sentinel and request_id assertions for geocoding body-read path |
 | J5 | Nit | contract | Schema examples used naive timestamps and omitted new required fields | fixed: updated CurrentConditions/HourlyForecast/WeatherResponse examples |
 | J6 | Nit | contract | Deprecated `ForecastRequest` description referenced nonexistent `DailyWeatherRequest` | fixed: reference only `HourlyWeatherRequest` until phase 2 |
+
+## 2026-12-23 · impl-review · phase 02 · round 1 · passed
+Diff base: `45386b0`; reviewed `5bac700`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-02-phase02-contract.md`, `impl-review-02-phase02-failure-and-retry.md`, `impl-review-02-phase02-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| L1 | Minor | contract | Daily tool→real service wiring never exercised through the MCP boundary | fixed: eager/dynamic end-to-end test with real `WeatherService` in `tests/test_weather_service.py` |
+| L2 | Minor | contract | Daily and hourly tool handlers duplicate each other | accepted: separate feature modules are the documented layout; parameterized contract tests cover validation/provider/unexpected-error parity |
+| L3 | Minor | contract | `get_daily_weather` repeats the location/unit/timezone/fetch scaffold of `get_weather` | accepted: shared `_fetch_weather` now centralizes fetch, decode, unit metadata, and log behavior; remaining scaffold is short and feature-specific |
+| L4 | Minor | contract | D6 exact daily variable list not pinned by tests | fixed: exact daily variable set assertion in `tests/test_weather_service.py` |
+| L5 | Minor | contract | `_validate_days` duplicates `_validate_hours` | fixed: shared `_validate_bounded_int` plus parametrized validator test |
+| L6 | Minor | failure and retry | Non-finite/out-of-range epochs and huge offsets escape `MalformedProviderPayloadError` | fixed: finite/range checks in `epoch_to_utc`, bounded `utc_offset_seconds`, malformed payload tests |
+| L7 | Minor | failure and retry, scope | Invalid `units` is rejected only after geocoding and cache write | fixed: pre-network `_validate_units` in both forecast services; zero-call tests |
+| L8 | Minor | scope and composition | Unit-metadata validation not in the shared `_fetch_weather` helper promised by the plan | fixed: `validate_provider_units` moved into `_fetch_weather`; caller duplicates removed |
+| L9 | Minor | scope and composition | Before-network test does not observe the geocoding call | fixed: `wire_weather` records geocode calls and the test asserts none |
+| L10 | Minor | scope and composition | R2 `auto` + unknown country -> metric not tested | fixed: `resolve_unit_system` unknown-country assertions and daily unknown-country auto test |
+| L11 | Minor | scope and composition | Daily correlation tests miss records without `request_id` or outer-ID reuse | fixed: outer `request_context` assertion, all tool/service record checks, dynamic daily inner-ID test |
+| L12 | Nit | contract | `_parse_utc_offset_seconds` duplicates `_number_or_none` and accepts implausible offsets | fixed: reuses `_number_or_none` with a ±86400s bound |
+| L13 | Nit | contract | `_array_local_time` duplicates epoch parse/format wrapper | fixed: shared `_epoch_local` helper |
+| L14 | Nit | contract | Daily time epochs parsed twice; single-caller date helper | fixed: parse once and use `format_fixed_offset_date` |
+| L15 | Nit | contract, failure | Task wording says `Annotated[int, ...]` while implementation uses `StrictInt` | accepted: `StrictInt` matches the phase 01 review J1 precedent and invalid-type contract tests; task wording left as-is |
+| L16 | Nit | contract, failure | Malformed sunrise/sunset epoch and non-finite offset branches untested | fixed: added to malformed payload cases |
+| L17 | Nit | contract | `test_docs` checked a phrase that already appeared elsewhere | fixed: distinctive partial-today, uncertainty, and IANA sunrise wording assertions |
+| L18 | Nit | contract, failure | Instructions mention the alerts tool before phase 3 registers it | accepted: phase 3 registers `get_weather_alerts` in the same release; wording updated there |
+| L19 | Nit | contract | Daily unit-metadata test fixture mirrors the current/hourly fixture | accepted: separate hardcoded test oracles are intentional |
+| L20 | Nit | failure and retry | Concurrent malformed-cache eviction race can drop a just-written entry | accepted: pre-existing phase 1 cache behavior; worst case is a cache miss, not wrong data |
+| L21 | Nit | failure and retry | No cancellation/overlap test exercises the reused cache path | accepted: reused phase 1 cache path reviewed from installed source; phase 02 adds no cache change |
+| L22 | Nit | scope and composition | Server registration log says weather and geocoding after adding daily | fixed: log wording includes hourly/daily weather and geocoding |
+| L23 | Nit | scope and composition | Daily metadata-mismatch test toggled only two unit keys | fixed: parametrized all daily unit keys plus missing-required-key test |
+| L24 | Nit | scope and composition | Empty `daily.time` tested only via the direct builder | fixed: service-level empty daily response test |
+
+## 2026-12-23 · impl-review · phase 03 · round 1 · changes-requested
+Diff base: `16e75d2`; reviewed `b3d9b20`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-03-phase03-contract.md`, `impl-review-03-phase03-failure-and-retry.md`, `impl-review-03-phase03-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| M1 | Major | contract, failure, scope | Overall 15s NWS deadline tested only per request, not as one shared budget across both NWS requests; default constants unpinned | fixed: cumulative points/alerts delays against a shared deadline test; constants test pins 10s/5s/15s and Accept |
+| M2 | Minor | contract | Alert `id`/`source_id` precedence when both properties.id and feature.id (and `@id`) exist untested | fixed: precedence test with both candidates; empty `@id` falls back to feature id |
+| M3 | Minor | contract, scope | Several mapped `WeatherAlert` fields (event, severity, urgency, certainty, headline, status, sent, effective) never asserted | fixed: full mapped-field assertions for both alerts |
+| M4 | Minor | contract, scope | Literal `"unknown"` sort branch, Moderate/Expected urgency ranks, and mixed-case id tie-break untested | fixed: expanded sorting fixtures with Moderate/Expected/Future/Unknown, `UNKNOWN`/`Unknown`, and mixed-case ids; round 2 added same-severity urgency ordering |
+| M5 | Minor | contract | Invalid-location test did not observe geocoding calls before NWS | fixed: geocode_calls recorded and asserted empty |
+| M6 | Minor | contract | Malformed geocoding payload propagation through real alerts service untested | fixed: service propagation test and tool-level internal_error test with sentinel log check |
+| M7 | Minor | scope | Tool logger sentinel/extra sanitization not asserted | fixed: contract test asserts no sentinel in message/extra and request ID present |
+| M8 | Minor | failure, scope | Tool/geocoding logger and extra sanitization coverage gaps | fixed: sentinel tool test and malformed geocoding tool test |
+| M9 | Nit | contract | Coverage fixed scope compared to itself; model accepted arbitrary scope | fixed: `AlertScope` Literal type, exact contract-string assertion, invalid-scope rejection test |
+| M10 | Nit | contract, failure, scope | `_classification_key` stripped whitespace, deviating from the literal R6 casefold key | fixed: removed `strip()`; comparisons use casefold only |
+| M11 | Nit | contract | Alerts-failure timezone precedence not distinguished from location fallback | fixed: alerts-failure cases with `auto` location timezone and points `America/Chicago` timezone (round 2 extended to exception path) |
+| M12 | Nit | contract, failure, scope | Cap boundary exact 2 MiB and fresh geocoding HTTP request accounting not directly tested | fixed: exact-cap success/over-cap failure tests and three-request HTTP test with geocoding + two NWS calls |
+| M13 | Nit | contract, failure | Docs tests did not pin warnings/severe/safety/briefing guidance across hourly/daily/server/alerts | fixed: server wording updated; tests assert terms in hourly/daily/server/alerts instructions and service_description |
+| M14 | Nit | contract | Shared geocoding-service identity not asserted | fixed: end-to-end test asserts alerts service reuses the shared GeocodingService |
+| M15 | Nit | contract | Malformed-provider contract test injected alerts error as internal_error, masking real typed unavailable semantics | fixed: alerts removed from that parametrization; real malformed geocoding internal_error path covered instead |
+| M16 | Nit | contract | Duplicate alert instruction doc test overlapped `test_docs.py` | fixed: removed duplicate test; unique phrase added to `tests/test_docs.py` |
+| M17 | Nit | contract | NWS User-Agent duplicated package-version fallback | fixed: reuses `mcp_weather.__version__`; config test updated |
+| M18 | Nit | contract, failure | Duplicated test response/content fakes across modules; new FakeContent ignored read size | fixed: FakeContent honors `read(n)` chunk slicing; cross-suite consolidation accepted as low-value test-only duplication |
+| M19 | Nit | failure | `_map_alert` validated unused non-string feature.id even when properties.id was present | fixed: feature.id is lenient fallback for source_id when not used for id; malformed when needed for id |
+| M20 | Nit | failure | No cancellation/overlap test for alerts path | accepted: request-scoped, task-local ContextVar, per-call session, no shared mutable state; service review verified |
+| M21 | Nit | contract | Alert instructions named alerts tool before phase 3 registers it | fixed: tool is registered in this phase and docs now name `get_weather_alerts` explicitly |
+| M22 | Nit | failure, scope | Padded classification sort branch untested after no-strip change | accepted: matches literal R6 formula; real NWS values are unpadded |
+
+## 2026-12-23 · impl-review · phase 03 · round 2 · passed
+Focused range: `b3d9b20..7fd4446` (whole phase `16e75d2..b3d9b20` as context).
+Reviewer: scope and composition ✅ (fresh context; round 1 Major closed)
+Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-03-phase03-round2-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| M23 | Minor | scope | Alerts-failure timezone precedence test hit the non-200 branch, not the exception branch | fixed: parametrized failure cases cover 500, timeout, malformed body, oversize with auto location timezone and points Chicago timezone |
+| M24 | Minor | scope | Sorting fixture could not distinguish Expected/Future urgency ranks within a severity bucket | fixed: added Moderate/Expected, Moderate/Future, Moderate/Unknown and asserted urgency order |
+| M25 | Nit | scope | Alert instructions not included in warnings/safety/briefing doc-terms assertions | fixed: added alert instruction terms to `tests/test_docs.py` |
+| M26 | Nit | scope | NWS UA fallback test only patches `__version__` | accepted: reuses package `__version__`; metadata fallback ownership stays in package init |
+| M27 | Nit | scope | Non-string feature.id beside valid properties.id treated as absent | accepted: low-risk edge; lenient fallback for source_id; malformed when id must come from feature.id |
+| M28 | Nit | scope | Padded classification ordering untested | accepted: no-strip literal behavior matches R6; real provider values unpadded |
+| M29 | Nit | scope | Three-request HTTP test uses NullStore | accepted: separate seeded-MemoryStore test pins cache bypass; HTTP test pins request accounting |
+
+## 2026-12-23 · impl-review · phase 04 · round 1 · changes-requested
+Diff base: `4e30eb7`; reviewed `b11973c`.
+Reviewers: contract ✅ · failure and retry ✅ · scope and composition ✅ (run sequentially in fresh contexts)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-phase04-contract.md`, `impl-review-04-phase04-failure-and-retry.md`, `impl-review-04-phase04-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| P1 | Major | failure and retry, scope | `AGENTS.md` declared the v0.5.0 plan closed while phase 04 was still in progress and task 4.4 open; test could not catch it | fixed: AGENTS status set to in progress until close; consistency test reads plan frontmatter and phase table; closed status applied at plan close |
+| P2 | Minor | contract, failure and retry, scope | New UA/version test depended on ambient `WEATHER_NWS_USER_AGENT` and duplicated version literal | fixed: test clears env var; compares installed metadata version instead of hardcoded version |
+| P3 | Minor | contract | Decision-log ADR departure/qualification rows had no test enforcement | fixed: `test_decision_log_records_alert_departure_and_adr_review` asserts both provider-row qualification and close-time ADR review |
+| P4 | Minor | contract | README tool-registration snippet still showed one-arg `get_hourly_weather(location)` | fixed: snippet shows `hours`/`units` signature; test rejects old signature and tree typo |
+| P5 | Minor | contract | Stale-version negative assertion covered only examples/compose | fixed: negative `v0.4.0` assertions extended to README, QUICKSTART, module READMEs and compose |
+| P6 | Minor | contract, failure and retry | Fixture check mutated private `WeatherService._clock` | fixed: uses public `WeatherService(..., clock=...)` with NullStore |
+| P7 | Minor | contract, failure and retry, scope | Fixture server had two duplicated datasets instead of one transformed by request parameters; exact request accounting, params, baseline version, and network isolation unverified | fixed: one base dataset transformed by `timeformat=unixtime&forecast_hours` vs `forecast_days`; asserts exact paths/counts/query params and overlapping hours/temperatures; loopback-only getaddrinfo guard; new/baseline versions asserted |
+| P8 | Minor | contract | Demo fixture payloads duplicate test-suite fixtures | accepted: demo fixture is a standalone frozen oracle exercised by fixture_check; live/test contracts remain pinned by unit/contract tests |
+| P9 | Minor | contract, failure and retry | `tzdata` dependency test used exact string and vacuous `ZoneInfo is not None`; no package-fallback observation | fixed: startswith check plus subprocess with `reset_tzpath([])` and timeout |
+| P10 | Minor | contract | Manual record required sections/status coverage had no test | fixed: `test_demo_record_has_required_fields_and_status_coverage` pins fields, statuses, and measured numbers |
+| P11 | Minor | failure and retry | Verification client timeouts were shorter than server combined provider budgets | fixed: tool client uses 65s hourly/daily, 50s alerts, 35s geocode; live_smoke aligned in round 2 |
+| P12 | Minor | failure and retry | Legacy baseline subprocess had no timeout | fixed: subprocess timeout 120s |
+| P13 | Minor | failure and retry, scope | Oversize fixture body was invalid JSON so could not distinguish cap from decode failure | fixed: valid JSON padded >2 MiB; fixture check asserts typed unavailable supported true |
+| P14 | Minor | failure and retry | Demo record commands not self-contained; fixture command did not return to repo checkout | fixed: includes worktree cleanup/create/prune, explicit `cd` back to repo, executable unavailable-client command |
+| P15 | Minor | failure and retry | Close-time ADR row recorded before plan `adr_review`/task 4.4 | fixed: plan `adr_review: 2026-12-23` and plan Decision log entry added in same commit |
+| P16 | Minor | scope and composition | Tool test client assumed eager discovery and failed dynamic mode | fixed: detects dynamic `call_tool` catalog and dispatches all four tools via `call_tool` |
+| P17 | Minor | scope and composition | Kubernetes dynamic README architecture diagram still showed Open-Meteo only | fixed: diagram includes `Open-Meteo API + NWS API (api.weather.gov)`; docs test asserts it |
+| P18 | Nit | contract, failure and retry, scope | Egress lists omitted `api.open-meteo.com`; README dynamic option omitted `get_instructions`; provenance sentence overgeneralized; tree spacing; decision-log manifest wording | fixed: docs updated and clarified |
+| P19 | Nit | contract | Duplicate assertions and demo script formatting duplication | accepted: test-only/doc-script duplication is low upkeep; unique contract coverage retained |
+| P20 | Nit | contract, failure and retry | Prose assertions and measured byte literals are brittle | accepted: required by R9/R10 record evidence; kept minimal |
+
+## 2026-12-23 · impl-review · phase 04 · round 2 · passed
+Focused range: `b11973c..758815a` (whole phase `4e30eb7..b11973c` as context); round-2 findings fixed and verified in `a95c14b`; stop after round 2 per policy.
+Reviewers: failure and retry ✅ · scope and composition ✅ (fresh contexts; round 1 Majors closed)
+Raw reports: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-04-phase04-round2-failure-and-retry.md`, `impl-review-04-phase04-round2-scope-and-composition.md`.
+
+| ID | Sev | Lens | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| P21 | Major | failure and retry, scope | Status-consistency test treated only `done` as closed and would fail on the repository convention `status: closed` | fixed: treats `done`/`closed` as closed and also asserts phase 04 table is `done`/`4/4`; plan closed using `closed` |
+| P22 | Major | failure and retry, scope | Demo record named commit `66a3449` and 354 tests while fixture numbers/assertions came from later tree | fixed: clean checkout and fixture checks rerun at `a95c14b`; record updated to `a95c14b`, 357 passed, and repo-root `cd` before fixture block |
+| P23 | Minor | failure and retry, scope | `live_smoke.py` kept 30s default for hourly/daily/geocode | fixed: default 65s and geocode 35s |
+| P24 | Minor | scope and composition | Fixture request assertions omitted timezone, coordinates, and unit params | fixed: asserts latitude/longitude, timezone, celsius/kmh/mm and geocoding count=10 for both versions |
+| P25 | Nit | failure and retry, scope | tzdata subprocess lacked timeout and redundant returncode assertion | fixed: timeout=30 and stderr assertion |
+| P26 | Nit | failure and retry | Fixture handler suppressed only BrokenPipeError | fixed: suppresses ConnectionResetError too |
+| P27 | Nit | failure and retry, scope | Phase/review bookkeeping still showed impl_review none | fixed: phase impl_review passed rounds 2 and review entries recorded |
+| P28 | Nit | failure and retry, scope | Direct getaddrinfo literal IP bypass, handler branch values, legacy global socket patch, brittle byte literals | accepted: current provider paths use aiohttp resolver; fixture_check pins request parameter values; subprocess exits after guard; byte literals are recorded evidence |
+
+## 2026-12-23 · independent full-stack review · passed
+Diff reviewed: `master...feat/7-docs-release` (`3a64940..a33d2b5`), covering PRs #8–#11.
+Reviewer: fresh-context independent contract review (one lens) against R1–R10, D1–D9, and recorded decisions; no Blocker or Major found.
+Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-05-full-stack-contract.md`.
+
+| ID | Sev | Finding | Resolution |
+| --- | --- | --- | --- |
+| Q1 | Minor | `parse_zoneinfo` let overlong timezone names raise `OSError` past alerts fallback, location normalization, and cache eviction | fixed: catches `OSError`; tests cover overlong `/points` timeZone fallback and overlong `LocationData`/cached timezone normalization |
+| Q2 | Minor | Correlation middleware installation was unobservable; dynamic inner-ID tests passed if `create_middleware()` returned `[]` | fixed: server middleware test plus dynamic DEBUG outer "MCP tool call started" request-ID assertion |
+| Q3 | Minor | Exception-text redaction in hourly/daily/geocoding tool error logs had no test | fixed: parametrized unexpected-exception test captures tool logger records and asserts sentinel absence and request IDs |
+| Q4 | Nit | Legacy US names `United States of America` and `USA` untested | fixed: assertions added to unit-resolution test |
+| Q5 | Nit | Plan/phase/review dates used 2026-12-24 while commits/decision records used 2026-12-23 | fixed: normalized to 2026-12-23 |
+| Q6 | Nit | Phase 03 task text had stray "and x" fragment | fixed: names both guard targets |
+| Q7 | Nit | Cumulative deadline test used tight 0.05s/0.05s vs 0.08s margins | fixed: widened to 0.2s/0.2s vs 0.35s |
+| Q8 | Nit | Demo record commands hard-coded machine paths | fixed: `REPO`/`TMP` variables and subshelled worktree commands |
+| Q9 | Nit | "Up to two NWS requests" does not count redirect hops followed by aiohttp | accepted: calls are bounded to two; any redirect stays within the 15s deadline and 10s/5s per-request timeouts |
+
+## 2026-12-24 · pre-merge correction review · passed
+Diff reviewed: pre-merge corrections on `feat/7-docs-release` (`3244aae..97842ab` focused; follow-up C1/C2 fixes applied immediately after). Reviewer: one fresh-context focused independent implementation review covering alert safety/malformed handling, forecast chronology/DST, weather-code accuracy, and regression/scope discipline. No Blocker or Major found; F1/F2/F3 resolved.
+Raw report: `docs/reviews/2026-12-22-forecast-alerts-units/raw/impl-review-06-premerge-corrections.md`.
+
+| ID | Sev | Finding | Resolution |
+| --- | --- | --- | --- |
+| F1 | Major | Malformed NWS alert response (`type` other than `FeatureCollection`, or feature `type` other than `Feature`) could produce a false empty success | fixed: `_parse_alerts()` requires `FeatureCollection` and per-feature `Feature`; malformed alerts stay typed `unavailable` with `alerts=null` and verified `coverage.supported=true`; valid empty FeatureCollection still succeeds; parameterized failure and empty-success tests cover it |
+| F2 | Minor | Hourly/daily forecast chronology was not enforced | fixed: hourly epochs must be strictly increasing absolute time; daily provider-intended dates must be unique and strictly increasing; invalid chronology/date overflow raises `MalformedProviderPayloadError`; DST repeated local hours remain valid; short/empty forecasts unchanged; no sorting or fabrication; duplicate/out-of-order/overflow tests added |
+| F3 | Minor | Documented WMO codes 56, 57, 66, 67, 97 were missing | fixed: added `Light freezing drizzle`, `Dense freezing drizzle`, `Light freezing rain`, `Heavy freezing rain`, `Heavy thunderstorm`; verified against Open-Meteo docs; existing labels/nullability/unknown fallback preserved; assertions added |
+| C1 | Minor | New top-level collection type check shadowed existing malformed deeper alert-validation fixtures | fixed: deeper fixtures now wrap in valid `FeatureCollection`/`Feature` shapes so feature/property/id/field type branches remain exercised |
+| C2 | Nit | Extreme daily epoch plus positive offset could raise `OverflowError` instead of malformed-provider taxonomy | fixed: daily date formatting catches `OverflowError`/`ValueError` and raises `MalformedProviderPayloadError`; overflow test added |
+

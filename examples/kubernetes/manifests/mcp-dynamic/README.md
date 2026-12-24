@@ -58,7 +58,14 @@ env:
 ### 3. Version (Optional)
 
 Edit `02-deployment.yaml` to pin a git reference in the `uvx --from` argument, e.g.
-`git+https://github.com/geosp/mcp-weather@v0.4.0`.
+`git+https://github.com/geosp/mcp-weather@v0.5.0`.
+
+NWS settings default to `WEATHER_NWS_ALERTS_URL=https://api.weather.gov/alerts/active`,
+`WEATHER_NWS_POINTS_URL=https://api.weather.gov/points`, and a package-version derived
+`WEATHER_NWS_USER_AGENT` (`mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)`). Override
+them in the deployment env only when needed; alert lookups make up to three uncached upstream
+requests (fresh geocoding + up to two `api.weather.gov` requests) and need egress to
+`geocoding-api.open-meteo.com`, `api.open-meteo.com`, and `api.weather.gov`.
 
 ## Testing
 
@@ -96,7 +103,7 @@ GitHub Copilot ←→ VS Code MCP ←→ HTTP ←→ K-Gateway (MCP Backend)
                                           ↓ /weather-mcp-dynamic/*
                                       Weather Service (MCP, --mode http --no-auth)
                                           ↓
-                                      Open-Meteo API
+                          Open-Meteo API + NWS API (api.weather.gov)
 ```
 
 The server itself has no authentication; `04-gateway.yaml` includes a TrafficPolicy that
