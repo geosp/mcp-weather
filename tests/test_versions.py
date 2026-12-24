@@ -29,12 +29,27 @@ def test_mcp_weather_version() -> None:
 
 
 def test_tzdata_dependency_and_zoneinfo_are_available() -> None:
+    import subprocess
+    import sys
+
     pyproject = tomllib.loads(
         (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
     )
-    assert "tzdata>=2024.1" in pyproject["project"]["dependencies"]
+    assert any(dep.startswith("tzdata") for dep in pyproject["project"]["dependencies"])
     assert metadata.version("tzdata")
-    from zoneinfo import ZoneInfo
-
-    assert ZoneInfo("America/New_York") is not None
-    assert ZoneInfo("Asia/Kolkata") is not None
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import zoneinfo; "
+                "zoneinfo.reset_tzpath([]); "
+                "assert zoneinfo.ZoneInfo('America/New_York').key == 'America/New_York'; "
+                "assert zoneinfo.ZoneInfo('Asia/Kolkata').key == 'Asia/Kolkata'"
+            ),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0

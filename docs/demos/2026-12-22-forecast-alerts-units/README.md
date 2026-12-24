@@ -10,7 +10,9 @@
 Documented AGENTS checks from a clean checkout at commit `66a3449`:
 
 ```bash
-git -C /tmp/kilo/mcp-weather-clean checkout --detach 66a3449
+rm -rf /tmp/kilo/mcp-weather-clean
+git worktree prune
+git worktree add --detach /tmp/kilo/mcp-weather-clean 66a3449
 cd /tmp/kilo/mcp-weather-clean
 uv sync --locked
 uv run ruff check .
@@ -25,6 +27,8 @@ Fixture-backed output-size, geocoding, and alert checks (local frozen fixture se
 serving `/v1/search`, `/v1/forecast`, and NWS point/alert routes; v0.4.0 baseline from tag):
 
 ```bash
+rm -rf /tmp/kilo/mcp-weather-v040
+git worktree prune
 git worktree add --detach /tmp/kilo/mcp-weather-v040 v0.4.0
 (cd /tmp/kilo/mcp-weather-v040 && uv sync --locked)
 uv run python docs/demos/2026-12-22-forecast-alerts-units/fixture_check.py \
@@ -47,7 +51,8 @@ Live unavailable observation using unreachable NWS URLs on a separate loopback s
 WEATHER_NWS_POINTS_URL=http://127.0.0.1:9/points \
 WEATHER_NWS_ALERTS_URL=http://127.0.0.1:9/alerts/active \
   uv run mcp-weather --mode http --host 127.0.0.1 --port 3996 --no-auth
-# Client call: get_weather_alerts(location="Tallahassee, FL, USA")
+uv run python tools/test_weather_mcp_client.py \
+  --url http://127.0.0.1:3996/mcp "Tallahassee, FL, USA"
 ```
 
 ## Observations
@@ -100,7 +105,7 @@ WEATHER_NWS_ALERTS_URL=http://127.0.0.1:9/alerts/active \
 | Honolulu, HI, USA | live | `success` | 1 alert (Coastal Flood Statement Minor/Expected), office `HFO`, timezone `Pacific/Honolulu` |
 | Boise, ID, USA | live | `success` (empty) | `alerts=[]`, coverage supported true, office `BOI`, timezone `America/Boise` |
 | Paris, France | live | `unsupported` | `alerts=null`, coverage supported false, timezone `Europe/Paris` |
-| Tallahassee, FL, USA (unreachable NWS override) | live HTTP server override | `unavailable` | `alerts=null`, coverage supported null, timezone `America/New_York` |
+| Tallahassee, FL, USA (unreachable NWS override) | live HTTP server override | `unavailable` | Client printed `Status: unavailable`, `Coverage supported: None`, `Alerts could not be checked; do not treat this as no active alerts.`; JSON observation had `alerts=null`, coverage supported null, timezone `America/New_York` |
 | Fixture `nws` multi-alert | local fixture | `success` | 2 alerts ordered Extreme/Immediate then Severe/Future; future onset and distinct `ends`/`expires` preserved; `source_url`/`source_id` preserved; office `TAE` |
 | Fixture `nws-empty` | local fixture | `success` (empty) | `alerts=[]`, coverage supported true |
 | Fixture `nws-unsupported` | local fixture | `unsupported` | Valid 404 `application/problem+json` InvalidPoint; `alerts=null`, coverage supported false |
@@ -109,14 +114,19 @@ WEATHER_NWS_ALERTS_URL=http://127.0.0.1:9/alerts/active \
 
 ### Fixture-backed output-size and geocoding comparison
 
-- One local frozen fixture server served `/v1/search` geocoding and `/v1/forecast`; both versions
-  resolved location owner name `Fixture Tallahassee` and each made exactly 2 fixture requests
-  (one geocoding + one forecast), so geocoding was served locally and never hit external network.
-- Same location (`Tallahassee, FL, USA`), same fixture values, and pinned new-version clock
-  `2026-12-22T15:00:00Z`; both v0.5.0 and v0.4.0 returned 12 hourly entries.
+- One local frozen fixture server served one base dataset transformed by request parameters:
+  `/v1/search` geocoding plus `/v1/forecast` returning new-format unixtime data for
+  `timeformat=unixtime&forecast_hours=14` and legacy ISO data for `forecast_days=1`. Both versions
+  resolved location owner name `Fixture Tallahassee`; the script asserted exactly 2 fixture
+  requests per version (`/v1/search` then `/v1/forecast`) with the expected query params, and
+  blocked non-loopback `getaddrinfo` calls so geocoding never hit external network.
+- Same location (`Tallahassee, FL, USA`), same dataset values, and pinned new-version clock
+  `2026-12-22T15:00:00Z`; both v0.5.0 (version asserted) and v0.4.0 from tag `v0.4.0` (version
+  asserted in the baseline child) returned 12 hourly entries with matching overlapping local
+  hours and temperatures.
 - Serialization was exactly
   `json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")`.
-- v0.5.0 hourly `structuredContent` bytes: **9177**; v0.4.0 bytes: **3423**; ratio **2.681x**
+- v0.5.0 hourly `structuredContent` bytes: **9177**; v0.4.0 bytes: **3367**; ratio **2.726x**
   (acceptance `<= 4x`: pass).
 - v0.5.0 entries spanned `2026-12-22T10:00:00-05:00` to `2026-12-22T21:00:00-05:00`; v0.4.0
   entries spanned the same local hours without offsets.
@@ -124,4 +134,5 @@ WEATHER_NWS_ALERTS_URL=http://127.0.0.1:9/alerts/active \
   fields.
 - Fixture-backend alert checks mapped the multi-alert payload (`fixture-alert-2` then
   `fixture-alert-1`), observed typed empty/unsupported/unavailable results, and confirmed the
-  oversize response returned typed `unavailable` with null alerts.
+  valid-JSON oversize response (>2 MiB) returned typed `unavailable` with null alerts and no
+  truncation (the cap, not JSON decode, caused the unavailable result).

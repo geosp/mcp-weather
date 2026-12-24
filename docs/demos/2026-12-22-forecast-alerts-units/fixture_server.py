@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -26,20 +27,64 @@ FIXED_GEOCODING_RESULT = {
     "timezone": "America/New_York",
     "population": 196169,
 }
+CAP_BYTES = 2 * 1024 * 1024
 
 
-def _local_hours() -> list[datetime]:
+def _base_hours() -> list[datetime]:
     tz = ZoneInfo("America/New_York")
-    return [datetime(2026, 12, 22, 9, 0, tzinfo=tz).replace(hour=9 + i) for i in range(13)]
+    start = datetime(2026, 12, 22, 9, 0, tzinfo=tz)
+    return [start + timedelta(hours=i) for i in range(13)]
+
+
+def _base_dataset() -> dict[str, list[Any]]:
+    hours = _base_hours()
+    count = len(hours)
+    temperatures = [20.5 + i * 0.5 for i in range(count)]
+    return {
+        "hours": hours,
+        "temperature_2m": temperatures,
+        "apparent_temperature": [value - 0.8 for value in temperatures],
+        "relative_humidity_2m": [65.0 - i for i in range(count)],
+        "precipitation_probability": [10 + i for i in range(count)],
+        "precipitation": [0.0, 0.0, 0.1, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "rain": [0.0, 0.0, 0.1, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "showers": [0.0] * count,
+        "snowfall": [0.0] * count,
+        "snow_depth": [0.0] * count,
+        "weather_code": [2, 2, 3, 0, 1, 2, 3, 45, 2, 1, 0, 2, 3],
+        "is_day": [1] * count,
+        "wind_speed_10m": [10.0 + i * 0.7 for i in range(count)],
+        "wind_gusts_10m": [18.0 + i * 0.9 for i in range(count)],
+        "wind_direction_10m": [240.0 + i for i in range(count)],
+        "cloud_cover": [20.0 + i for i in range(count)],
+        "uv_index": [3.2 - i * 0.1 for i in range(count)],
+    }
+
+
+def _current_values() -> dict[str, Any]:
+    return {
+        "temperature_2m": 21.0,
+        "apparent_temperature": 20.2,
+        "relative_humidity_2m": 65.0,
+        "precipitation": 0.0,
+        "rain": 0.0,
+        "showers": 0.0,
+        "snowfall": 0.0,
+        "snow_depth": 0.0,
+        "weather_code": 2,
+        "is_day": 1,
+        "wind_speed_10m": 15.3,
+        "wind_gusts_10m": 24.0,
+        "wind_direction_10m": 245.0,
+        "cloud_cover": 20.0,
+        "uv_index": 3.2,
+    }
 
 
 def _metric_payload() -> dict[str, Any]:
-    hours = _local_hours()
+    dataset = _base_dataset()
+    hours = dataset.pop("hours")
     epochs = [int(hour.astimezone(UTC).timestamp()) for hour in hours]
-    count = len(epochs)
-    temperatures = [20.5 + i * 0.5 for i in range(count)]
-    codes = [2, 2, 3, 0, 1, 2, 3, 45, 2, 1, 0, 2, 3]
-    precipitation = [0.0, 0.0, 0.1, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     return {
         "latitude": 30.4383,
         "longitude": -84.2807,
@@ -63,24 +108,7 @@ def _metric_payload() -> dict[str, Any]:
             "cloud_cover": "%",
             "uv_index": "",
         },
-        "current": {
-            "time": int(FIXED_NOW_UTC.timestamp()),
-            "temperature_2m": 21.0,
-            "apparent_temperature": 20.2,
-            "relative_humidity_2m": 65.0,
-            "precipitation": 0.0,
-            "rain": 0.0,
-            "showers": 0.0,
-            "snowfall": 0.0,
-            "snow_depth": 0.0,
-            "weather_code": 2,
-            "is_day": 1,
-            "wind_speed_10m": 15.3,
-            "wind_gusts_10m": 24.0,
-            "wind_direction_10m": 245.0,
-            "cloud_cover": 20.0,
-            "uv_index": 3.2,
-        },
+        "current": {"time": int(FIXED_NOW_UTC.timestamp()), **_current_values()},
         "hourly_units": {
             "time": "unixtime",
             "temperature_2m": "°C",
@@ -100,50 +128,33 @@ def _metric_payload() -> dict[str, Any]:
             "cloud_cover": "%",
             "uv_index": "",
         },
-        "hourly": {
-            "time": epochs,
-            "temperature_2m": temperatures,
-            "apparent_temperature": [value - 0.8 for value in temperatures],
-            "relative_humidity_2m": [65.0 - i for i in range(count)],
-            "precipitation_probability": [10 + i for i in range(count)],
-            "precipitation": precipitation,
-            "rain": precipitation,
-            "showers": [0.0] * count,
-            "snowfall": [0.0] * count,
-            "snow_depth": [0.0] * count,
-            "weather_code": codes,
-            "is_day": [1] * count,
-            "wind_speed_10m": [10.0 + i * 0.7 for i in range(count)],
-            "wind_gusts_10m": [18.0 + i * 0.9 for i in range(count)],
-            "wind_direction_10m": [240.0 + i for i in range(count)],
-            "cloud_cover": [20.0 + i for i in range(count)],
-            "uv_index": [3.2 - i * 0.1 for i in range(count)],
-        },
+        "hourly": {"time": epochs, **dataset},
     }
 
 
 def _legacy_payload() -> dict[str, Any]:
-    hours = _local_hours()[1:]
-    temperatures = [20.5 + i * 0.5 for i in range(1, 13)]
+    dataset = _base_dataset()
+    hours = dataset.pop("hours")[1:]  # same 10:00-21:00 local hours as the new boundary window
+    current = _current_values()
     return {
         "timezone": "America/New_York",
         "current": {
-            "time": "2026-12-22T10:00:00",
-            "temperature_2m": 21.0,
-            "apparent_temperature": 20.2,
-            "relative_humidity_2m": 65.0,
-            "precipitation": 0.0,
-            "weather_code": 2,
-            "wind_speed_10m": 15.3,
-            "wind_direction_10m": 245.0,
+            "time": hours[0].strftime("%Y-%m-%dT%H:%M:%S"),
+            "temperature_2m": current["temperature_2m"],
+            "apparent_temperature": current["apparent_temperature"],
+            "relative_humidity_2m": current["relative_humidity_2m"],
+            "precipitation": current["precipitation"],
+            "weather_code": current["weather_code"],
+            "wind_speed_10m": current["wind_speed_10m"],
+            "wind_direction_10m": current["wind_direction_10m"],
         },
         "hourly": {
             "time": [hour.strftime("%Y-%m-%dT%H:%M:%S") for hour in hours],
-            "temperature_2m": temperatures,
-            "precipitation_probability": [11 + i for i in range(12)],
-            "precipitation": [0.0] * 12,
-            "weather_code": [2, 3, 0, 1, 2, 3, 45, 2, 1, 0, 2, 3],
-            "wind_speed_10m": [10.7 + i * 0.7 for i in range(12)],
+            "temperature_2m": dataset["temperature_2m"][1:],
+            "precipitation_probability": dataset["precipitation_probability"][1:],
+            "precipitation": dataset["precipitation"][1:],
+            "weather_code": dataset["weather_code"][1:],
+            "wind_speed_10m": dataset["wind_speed_10m"][1:],
         },
     }
 
@@ -220,6 +231,25 @@ def _multi_alert_collection() -> dict[str, Any]:
     }
 
 
+def _oversize_json_body() -> bytes:
+    payload: dict[str, Any] = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": "fixture-oversize",
+                "properties": {"id": "fixture-oversize", "description": ""},
+            }
+        ],
+    }
+    base = json.dumps(payload).encode()
+    filler = "x" * (CAP_BYTES + 1 - len(base))
+    payload["features"][0]["properties"]["description"] = filler
+    body = json.dumps(payload).encode()
+    assert len(body) > CAP_BYTES
+    return body
+
+
 INVALID_POINT = {
     "type": "https://api.weather.gov/problems/InvalidPoint",
     "status": 404,
@@ -234,15 +264,18 @@ class FixtureHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         return
 
-    def _send_json(
-        self, status: int, payload: object, content_type: str = "application/json"
-    ) -> None:
-        body = json.dumps(payload).encode()
+    def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        with contextlib.suppress(BrokenPipeError):
+            self.wfile.write(body)
+
+    def _send_json(
+        self, status: int, payload: object, content_type: str = "application/json"
+    ) -> None:
+        self._send_bytes(status, json.dumps(payload).encode(), content_type)
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -254,10 +287,12 @@ class FixtureHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"results": [FIXED_GEOCODING_RESULT]})
             return
         if path == "/v1/forecast":
-            if "timeformat" in query and query["timeformat"] == ["unixtime"]:
+            if query.get("timeformat") == ["unixtime"] and "forecast_hours" in query:
                 self._send_json(200, _metric_payload())
-            else:
+            elif "forecast_days" in query and "timeformat" not in query:
                 self._send_json(200, _legacy_payload())
+            else:
+                self._send_json(400, {"error": "unsupported fixture forecast parameters"})
             return
 
         parts = [part for part in path.split("/") if part]
@@ -284,12 +319,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
         if path.endswith("/alerts/active"):
             if mode == "nws-oversize":
-                body = b"x" * (2 * 1024 * 1024 + 1)
-                self.send_response(200)
-                self.send_header("Content-Type", "application/geo+json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_bytes(200, _oversize_json_body(), "application/geo+json")
                 return
             if mode == "nws-empty":
                 self._send_json(

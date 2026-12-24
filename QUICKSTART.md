@@ -58,7 +58,7 @@ Configuration comes from environment variables or a `.env` file (`MCP_HOST`, `MC
 derived User-Agent (`mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)`). See
 [README.md](README.md#environment-variables-reference) for the full list and limits. Alert
 lookups make up to three uncached upstream requests (fresh geocoding + up to two NWS) and require
-egress to `geocoding-api.open-meteo.com` and `api.weather.gov`.
+egress to `geocoding-api.open-meteo.com`, `api.open-meteo.com`, and `api.weather.gov`.
 
 ### Testing
 

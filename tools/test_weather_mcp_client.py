@@ -3,8 +3,9 @@
 Test script for the Weather MCP Server over HTTP.
 
 Exercises the four tools: get_hourly_weather, get_daily_weather, get_weather_alerts,
-and geocode_location. Typed alert statuses (success/unavailable/unsupported) are
-reported without treating unavailable/unsupported as a crash.
+and geocode_location in eager or dynamic discovery mode. Typed alert statuses
+(success/unavailable/unsupported) are reported without treating unavailable/unsupported
+as a crash. Client wait times cover the server's combined provider budgets.
 
 Requirements:
     - Server running with HTTP transport: uv run mcp-weather --mode http --no-auth
@@ -76,11 +77,17 @@ async def call_tool_data(
     client: Client,
     name: str,
     arguments: dict[str, Any],
-    timeout: float = 15.0,
+    timeout: float = 65.0,
+    *,
+    dynamic: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None]:
-    result = await asyncio.wait_for(
-        client.call_tool(name, arguments, raise_on_error=False), timeout=timeout
-    )
+    if dynamic:
+        request = client.call_tool(
+            "call_tool", {"name": name, "arguments": arguments}, raise_on_error=False
+        )
+    else:
+        request = client.call_tool(name, arguments, raise_on_error=False)
+    result = await asyncio.wait_for(request, timeout=timeout)
     return extract_structured_content(result)
 
 
@@ -114,17 +121,21 @@ async def run_weather_mcp_test(
                 if hasattr(tool, "description") and tool.description:
                     desc = tool.description.split("\n")[0]
                     print(f"  {desc[:100]}")
-            missing = [name for name in EXPECTED_TOOLS if name not in names]
-            if missing:
-                print(f"\nMissing expected tools: {', '.join(missing)}")
-                return False
+            dynamic = "call_tool" in names and all(name not in names for name in EXPECTED_TOOLS)
+            if dynamic:
+                print("\nDiscovery mode: dynamic (call_tool)")
+            else:
+                missing = [name for name in EXPECTED_TOOLS if name not in names]
+                if missing:
+                    print(f"\nMissing expected tools: {', '.join(missing)}")
+                    return False
 
             print("\n" + "=" * 70)
             print("Hourly Weather")
             print("-" * 70)
             print(f"Location: {location}")
             hourly, error_message = await call_tool_data(
-                client, "get_hourly_weather", {"location": location}
+                client, "get_hourly_weather", {"location": location}, timeout=65.0, dynamic=dynamic
             )
             if error_message is not None:
                 print(error_message)
@@ -151,7 +162,11 @@ async def run_weather_mcp_test(
             print("Daily Weather")
             print("-" * 70)
             daily, error_message = await call_tool_data(
-                client, "get_daily_weather", {"location": location, "days": 3}
+                client,
+                "get_daily_weather",
+                {"location": location, "days": 3},
+                timeout=65.0,
+                dynamic=dynamic,
             )
             if error_message is not None:
                 print(error_message)
@@ -173,7 +188,11 @@ async def run_weather_mcp_test(
             print("Weather Alerts (US NWS)")
             print("-" * 70)
             alerts_data, error_message = await call_tool_data(
-                client, "get_weather_alerts", {"location": location}, timeout=25.0
+                client,
+                "get_weather_alerts",
+                {"location": location},
+                timeout=50.0,
+                dynamic=dynamic,
             )
             if error_message is not None:
                 print(error_message)
@@ -204,7 +223,11 @@ async def run_weather_mcp_test(
             print("Geocode Location")
             print("-" * 70)
             geocode, error_message = await call_tool_data(
-                client, "geocode_location", {"location": location}, timeout=10.0
+                client,
+                "geocode_location",
+                {"location": location},
+                timeout=35.0,
+                dynamic=dynamic,
             )
             if error_message is not None:
                 print(error_message)

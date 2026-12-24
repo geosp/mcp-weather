@@ -65,7 +65,7 @@ NWS settings default to `WEATHER_NWS_ALERTS_URL=https://api.weather.gov/alerts/a
 `WEATHER_NWS_USER_AGENT` (`mcp-weather/0.5.0 (https://github.com/geosp/mcp-weather)`). Override
 them in the deployment env only when needed; alert lookups make up to three uncached upstream
 requests (fresh geocoding + up to two `api.weather.gov` requests) and need egress to
-`geocoding-api.open-meteo.com` and `api.weather.gov`.
+`geocoding-api.open-meteo.com`, `api.open-meteo.com`, and `api.weather.gov`.
 
 ## Testing
 
@@ -103,7 +103,7 @@ GitHub Copilot ←→ VS Code MCP ←→ HTTP ←→ K-Gateway (MCP Backend)
                                           ↓ /weather-mcp-dynamic/*
                                       Weather Service (MCP, --mode http --no-auth)
                                           ↓
-                                      Open-Meteo API
+                          Open-Meteo API + NWS API (api.weather.gov)
 ```
 
 The server itself has no authentication; `04-gateway.yaml` includes a TrafficPolicy that

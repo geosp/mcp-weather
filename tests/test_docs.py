@@ -251,8 +251,13 @@ def test_readme_documents_four_tool_contract_units_alerts_and_limits() -> None:
         "not exhaustive",
         "malformed geocoding",
         "v0.5.0",
+        "get_instructions",
     ]:
         assert term in text, term
+    readme = (ROOT / "README.md").read_text()
+    assert "v0.4.0" not in readme
+    assert "async def get_hourly_weather(location: str)" not in readme
+    assert "weather_alerts_service.py # NWS" in readme
 
 
 def test_quickstart_documents_four_tools_and_nws_defaults() -> None:
@@ -278,6 +283,7 @@ def test_quickstart_documents_four_tools_and_nws_defaults() -> None:
         "unsupported",
     ]:
         assert term in text, term
+    assert "v0.4.0" not in (ROOT / "QUICKSTART.md").read_text()
 
 
 def test_examples_and_manifests_document_nws_defaults_and_version() -> None:
@@ -300,6 +306,8 @@ def test_examples_and_manifests_document_nws_defaults_and_version() -> None:
         ]:
             assert term in text, (relative, term)
         assert "v0.4.0" not in text, relative
+    dynamic_readme = (ROOT / "examples/kubernetes/manifests/mcp-dynamic/README.md").read_text()
+    assert "Open-Meteo API + NWS API (api.weather.gov)" in dynamic_readme
     for relative in [
         "examples/kubernetes/manifests/mcp-dynamic/02-deployment.yaml",
         "examples/kubernetes/weather-mcp-mcp.yml",
@@ -329,7 +337,51 @@ def test_agents_documents_ci_pinned_relock_command() -> None:
     text = (ROOT / "AGENTS.md").read_text()
     assert "uvx --from uv==0.13.5 uv lock" in text
     assert "2026-12-22-forecast-alerts-units" in text
-    assert "closed" in text
+
+
+def test_agents_status_matches_v050_plan_status() -> None:
+    agents = (ROOT / "AGENTS.md").read_text()
+    plan = (ROOT / "docs/plans/2026-12-22-forecast-alerts-units/plan.md").read_text()
+    status_match = re.search(r"^status:\s*(\S+)\s*$", plan, re.MULTILINE)
+    assert status_match is not None
+    plan_status = status_match.group(1).strip('"')
+    marker = "docs/plans/2026-12-22-forecast-alerts-units/`"
+    assert marker in agents
+    tail = agents.split(marker, 1)[1].split(".", 1)[0]
+    if plan_status == "done":
+        assert "is closed" in tail
+    else:
+        assert "is in progress" in tail and "is closed" not in tail
+
+
+def test_decision_log_records_alert_departure_and_adr_review() -> None:
+    text = (ROOT / "docs/decision-log.md").read_text()
+    assert "Alert provider failures return typed `unavailable`" in text
+    assert "2026-12-21 provider mapping" in text
+    assert "2026-12-22 timeout/malformed-provider" in text
+    assert "Close-time ADR review for the v0.5.0 plan" in text
+    assert "no superseding ADR is opened" in text
+
+
+def test_demo_record_has_required_fields_and_status_coverage() -> None:
+    text = (ROOT / "docs/demos/2026-12-22-forecast-alerts-units/README.md").read_text()
+    for term in [
+        "**Result:** pass",
+        "**Machine:**",
+        "**Versions:**",
+        "**Who ran it:**",
+        "## Commands",
+        "## Observations",
+        "`success` (empty)",
+        "`unsupported`",
+        "`unavailable`",
+        "9177",
+        "3367",
+        "2.726",
+        "<= 4x",
+        "12 hourly entries",
+    ]:
+        assert term in text, term
 
 
 def test_client_script_exercises_all_four_tools_and_alert_status() -> None:
@@ -361,4 +413,6 @@ def test_module_readmes_and_compose_have_no_stale_launch_patterns() -> None:
         assert "exposes two tools" not in text, relative
         assert "get_hourly_weather(location) and geocode_location" not in text, relative
     for relative in ["mcp_weather/README.md", "mcp_weather/features/README.md", "compose.yaml"]:
-        assert "0.5.0" in (ROOT / relative).read_text(), relative
+        text = (ROOT / relative).read_text()
+        assert "0.5.0" in text, relative
+        assert "v0.4.0" not in text, relative

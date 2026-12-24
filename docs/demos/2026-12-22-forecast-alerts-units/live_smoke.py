@@ -159,7 +159,7 @@ async def run(url: str) -> dict[str, Any]:
             ("boise", "Boise, ID, USA"),
         ]:
             alerts = await call_data(
-                client, "get_weather_alerts", {"location": location}, timeout=30.0
+                client, "get_weather_alerts", {"location": location}, timeout=50.0
             )
             summary["alerts"][label] = alert_summary(alerts)
     return summary

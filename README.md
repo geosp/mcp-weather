@@ -29,8 +29,9 @@ tool's output schema; failures use the kit structured error envelope (`invalid_a
   IANA timezone; daily `date` labels preserve the provider's intended local calendar date while
   `sunrise`/`sunset` are converted with IANA rules. Nullable `weather`, `weather_code`, and
   current `time` fields preserve missing values; unknown WMO codes render as `Unknown (<code>)`.
-- Responses include provenance (`forecast_source`, `data_source`; daily omits `current_source`),
-  `request_id`, `timezone`, resolved `coordinates`, and `requested_hours`/`requested_days` or
+- Forecast responses include provenance (`forecast_source`, `data_source`; daily omits
+  `current_source`); all four successful and typed alert results include `request_id`; responses
+  include `timezone`, resolved `coordinates`, and `requested_hours`/`requested_days` or
   `provider`/`coverage` for alerts.
 
 ### Weather alert status and safety semantics
@@ -338,7 +339,11 @@ Tools are registered with FastMCP, and their docstrings are loaded from each fea
 ```python
 @mcp.tool()
 @inject_docstring(lambda: load_instruction("instructions.md", __file__))
-async def get_hourly_weather(location: str) -> WeatherResponse:
+async def get_hourly_weather(
+    location: str,
+    hours: Annotated[StrictInt, Field(ge=1, le=48)] = 12,
+    units: Literal["metric", "imperial", "auto"] = "metric",
+) -> WeatherResponse:
     ...
 ```
 
@@ -383,7 +388,7 @@ uv run mcp-weather --mode http --no-auth --log-level DEBUG
 - **--port**: Port to bind to in HTTP mode (default: 3000)
 - **--log-level**: DEBUG, INFO (default), WARNING or ERROR
 - **--no-auth**: Disable authentication in HTTP mode; required here because no auth provider is configured
-- **--tool-discovery**: `eager` (default here) or `dynamic` (progressive `search_tools`/`call_tool`)
+- **--tool-discovery**: `eager` (default here) or `dynamic` (progressive `search_tools`/`call_tool`/`get_instructions`)
 
 ### Scripts
 
@@ -417,7 +422,7 @@ mcp_weather/
 ├── location_data.py         # LocationData geocoding cache record
 ├── models.py                # Compatibility re-exports of canonical models
 ├── weather_service.py       # Weather API client (Open-Meteo)
-├── weather_alerts_service.py# NWS point verification and active alerts client
+├── weather_alerts_service.py # NWS point verification and active alerts client
 ├── geocoding_service.py     # Geocoding API client (Open-Meteo)
 ├── server.py                # WeatherMCPServer / WeatherMCPService, entry point
 ├── README.md                # Feature-based architecture documentation
